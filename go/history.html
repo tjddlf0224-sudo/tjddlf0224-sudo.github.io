@@ -7,7 +7,7 @@
 // 스레드 등 홍보 글용 짧은 주소(2026-11-19 홍보팀). ?c=캠페인(영문·숫자·_ 30자) 기본 threads_post. 아이폰→App Store, 안드로이드→Play, 그 밖은 두 링크 보여 줌.
 var c=(location.search.match(/[?&]c=([A-Za-z0-9_]{1,30})/)||[])[1]||'threads_post';
 var src=c.split('_')[0]; var med=c.split('_').slice(1).join('_')||'post';
-var ios='https://apps.apple.com/kr/app/apple-store/id6813351584?pt=128946368&ct='+c+'&mt=8';
+var ios='https://apps.apple.com/kr/app/apple-store/id6813351584?pt=128946368&ct='+c+'&mt=8'; if(c==='blog_naver') ios='https://apps.apple.com/kr/app/%ED%83%80%EC%9E%84%EC%8A%AC%EB%A6%BD-%ED%95%9C%EA%B5%AD%EC%82%AC-%ED%95%9C%EB%8A%A5%EA%B2%80-%EC%8B%AC%ED%99%94/id6813351584?ppid=582f9264-11de-416e-8cef-cc385ea27e89&ct=blog_naver&pt=128946368';  // 11/29 네이버 블로그 카드용: 맞춤 페이지(CPP)로
 var and='https://play.google.com/store/apps/details?id=com.yunsis.koreanhistorygame&hl=ko&referrer='+encodeURIComponent('utm_source='+src+'&utm_medium='+med+'&utm_campaign='+c);
 document.getElementById('i').href=ios; document.getElementById('a').href=and;
 var u=navigator.userAgent; if(/iPhone|iPad|iPod|Macintosh.*Mobile/.test(u)) location.replace(ios); else if(/Android/.test(u)) location.replace(and);
