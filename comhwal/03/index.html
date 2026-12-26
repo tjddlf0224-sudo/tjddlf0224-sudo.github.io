@@ -1164,7 +1164,7 @@ function miniGames(no){
   var d=h("div",{class:"mg"});
   d.appendChild(h("h2",{style:"margin-top:28px"},no+"미니게임"));
   L.games.forEach(function(g){
-    d.appendChild(h("p",{class:"mini"},g.how+(g.duel?" 반 대결은 게임 화면 오른쪽 위 <b>[선생님용]</b>에서 방을 만들고, 학생들은 <b>수업 홈페이지 → 모두 함께</b>의 [미니게임]에서 들어와요.":"")));
+    d.appendChild(h("p",{class:"mini"},g.how+(g.duel?" 반 대결은 게임 화면 오른쪽 위 <b>[선생님용]</b>에서 방을 만들고, 학생들은 <b>수업 첫 화면 → 모두 함께</b>의 [미니게임]에서 들어와요.":"")));
     d.appendChild(h("a",{class:"gbtn",href:"#"+g.id,target:"_blank",rel:"noopener",style:"display:inline-block;text-decoration:none;margin-bottom:12px"},g.title+" 열기 ▶"));
   });
   return d;
@@ -1242,7 +1242,7 @@ function liveHost(wrap){
     box.innerHTML="";
     var d=h("div",{class:"lv-intro"});
     d.appendChild(h("div",{class:"lv-big"},"모두 함께 퀴즈 대결"));
-    d.appendChild(h("p",null,"학생들은 자기 PC에서 <b>수업 홈페이지 → 모두 함께</b>을 열고, 칠판에 뜨는 <b>방 번호</b>와 이름을 넣어요. 빨리 맞힐수록 점수가 커요."));
+    d.appendChild(h("p",null,"학생들은 자기 PC에서 <b>수업 첫 화면 → 모두 함께</b>을 열고, 칠판에 뜨는 <b>방 번호</b>와 이름을 넣어요. 빨리 맞힐수록 점수가 커요."));
     var b=h("button",{class:"gbtn"},"방 만들기");b.onclick=create;d.appendChild(b);
     box.appendChild(d);
   }
@@ -1267,7 +1267,7 @@ function liveHost(wrap){
     if(key===last)return;last=key;
     if(s.phase==="lobby"){
       LIVEQ=null;
-      box.innerHTML=head(s)+'<div class="lv-lobby"><div class="lv-howto">학생 PC에서 <b>수업 홈페이지 → 모두 함께</b> 열기 → 방 번호 <b class="lv-code-big">'+room+'</b> → 이름 넣기</div><div class="lv-names">'+(s.names.map(function(n){return "<span>"+esc(n)+"</span>"}).join("")||'<i>아직 아무도 없어요</i>')+'</div></div>';
+      box.innerHTML=head(s)+'<div class="lv-lobby"><div class="lv-howto">학생 PC에서 <b>수업 첫 화면 → 모두 함께</b> 열기 → 방 번호 <b class="lv-code-big">'+room+'</b> → 이름 넣기</div><div class="lv-names">'+(s.names.map(function(n){return "<span>"+esc(n)+"</span>"}).join("")||'<i>아직 아무도 없어요</i>')+'</div></div>';
       var c=h("div",{class:"lv-ctl"});var st=h("button",{class:"gbtn"},"시작하기 ▶");st.onclick=function(){act("next")};var cl=h("button",{class:"gbtn ghost"},"방 닫기");cl.onclick=function(){act("close");stop();intro()};
       c.appendChild(st);c.appendChild(cl);box.appendChild(c);return;
     }
