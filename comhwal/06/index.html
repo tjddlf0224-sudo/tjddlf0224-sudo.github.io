@@ -1209,7 +1209,7 @@ function miniGames(no){
   var d=h("div",{class:"mg"});
   d.appendChild(h("h2",{style:"margin-top:28px"},no+"미니게임"));
   L.games.forEach(function(g){
-    d.appendChild(h("p",{class:"mini"},g.how+(g.duel?" 반 대결은 게임 화면 오른쪽 위 <b>[선생님용]</b>에서 방을 만들고, 학생들은 <b>수업 홈페이지 → 모두 함께</b>의 [미니게임]에서 들어와요.":"")));
+    d.appendChild(h("p",{class:"mini"},g.how+(g.duel?" 반 대결은 게임 화면 오른쪽 위 <b>[선생님용]</b>에서 방을 만들고, 학생들은 <b>수업 첫 화면 → 모두 함께</b>의 [미니게임]에서 들어와요.":"")));
     d.appendChild(h("a",{class:"gbtn",href:"#"+g.id,target:"_blank",rel:"noopener",style:"display:inline-block;text-decoration:none;margin-bottom:12px"},g.title+" 열기 ▶"));
   });
   return d;
@@ -1287,7 +1287,7 @@ function liveHost(wrap){
     box.innerHTML="";
     var d=h("div",{class:"lv-intro"});
     d.appendChild(h("div",{class:"lv-big"},"모두 함께 퀴즈 대결"));
-    d.appendChild(h("p",null,"학생들은 자기 PC에서 <b>수업 홈페이지 → 모두 함께</b>을 열고, 칠판에 뜨는 <b>방 번호</b>와 이름을 넣어요. 빨리 맞힐수록 점수가 커요."));
+    d.appendChild(h("p",null,"학생들은 자기 PC에서 <b>수업 첫 화면 → 모두 함께</b>을 열고, 칠판에 뜨는 <b>방 번호</b>와 이름을 넣어요. 빨리 맞힐수록 점수가 커요."));
     var b=h("button",{class:"gbtn"},"방 만들기");b.onclick=create;d.appendChild(b);
     box.appendChild(d);
   }
@@ -1312,7 +1312,7 @@ function liveHost(wrap){
     if(key===last)return;last=key;
     if(s.phase==="lobby"){
       LIVEQ=null;
-      box.innerHTML=head(s)+'<div class="lv-lobby"><div class="lv-howto">학생 PC에서 <b>수업 홈페이지 → 모두 함께</b> 열기 → 방 번호 <b class="lv-code-big">'+room+'</b> → 이름 넣기</div><div class="lv-names">'+(s.names.map(function(n){return "<span>"+esc(n)+"</span>"}).join("")||'<i>아직 아무도 없어요</i>')+'</div></div>';
+      box.innerHTML=head(s)+'<div class="lv-lobby"><div class="lv-howto">학생 PC에서 <b>수업 첫 화면 → 모두 함께</b> 열기 → 방 번호 <b class="lv-code-big">'+room+'</b> → 이름 넣기</div><div class="lv-names">'+(s.names.map(function(n){return "<span>"+esc(n)+"</span>"}).join("")||'<i>아직 아무도 없어요</i>')+'</div></div>';
       var c=h("div",{class:"lv-ctl"});var st=h("button",{class:"gbtn"},"시작하기 ▶");st.onclick=function(){act("next")};var cl=h("button",{class:"gbtn ghost"},"방 닫기");cl.onclick=function(){act("close");stop();intro()};
       c.appendChild(st);c.appendChild(cl);box.appendChild(c);return;
     }
@@ -2094,7 +2094,7 @@ function duelHost(api,G){
   const ROWS=(innerHeight<700?7:innerHeight<850?8:10)-G.cut,KEY='mg_host_'+G.id,NET='<span class="net" hidden>연결 확인 중…</span>';
   const act=a=>{if(busy)return Promise.resolve();busy=true;return rpc(G.id+'_host',{p_code:rm.code,p_host:rm.host,p_action:a}).catch(()=>{const n=$('.net',v);if(n)n.hidden=false}).finally(()=>{busy=false})};
   const quit=()=>{if(off)off();off=null;keep.set(KEY,null);rm=null;view='';home()};
-  function home(t){v.innerHTML=`<div class="card"><h2>반 대결 방 만들기</h2><ol><li><span>학생들은 자기 PC에서 ${MG?'<b>수업 홈페이지 → 모두 함께</b>을 열고 [미니게임] →':'이 파일을 열고'} [${G.title}] → [대결 들어가기]를 눌러요.</span></li><li><span>방 번호와 이름을 넣으면 이 화면에 이름이 떠요.</span></li><li><span>[시작]을 누르면 ${G.go}, ${G.what||'순위가'} 실시간으로 바뀌어요.</span></li></ol><button class="btn">방 만들기</button><p class="err" role="alert">${t||''}</p></div>`;
+  function home(t){v.innerHTML=`<div class="card"><h2>반 대결 방 만들기</h2><ol><li><span>학생들은 자기 PC에서 ${MG?'<b>수업 첫 화면 → 모두 함께</b>을 열고 [미니게임] →':'이 파일을 열고'} [${G.title}] → [대결 들어가기]를 눌러요.</span></li><li><span>방 번호와 이름을 넣으면 이 화면에 이름이 떠요.</span></li><li><span>[시작]을 누르면 ${G.go}, ${G.what||'순위가'} 실시간으로 바뀌어요.</span></li></ol><button class="btn">방 만들기</button><p class="err" role="alert">${t||''}</p></div>`;
     $('.btn',v).onclick=e=>{e.target.disabled=true;$('.err',v).textContent='방을 만드는 중…';rpc(G.id+'_create',{}).then(r=>{if(!r.ok)throw Error();rm={code:r.code,host:r.host};keep.set(KEY,rm);watch()}).catch(()=>home(NONET))}}
   function watch(){off=pollRoom(api,()=>rpc(G.id+'_state',{p_code:rm.code}),draw,()=>view==='q'&&G.poll||1000)}
   const head=s=>`<div class="dhead"><span>방 번호 <b>${rm.code}</b></span><span>참여 <b class="cnt">${s.players.length}</b>명</span>${NET}</div>`;
@@ -2104,7 +2104,7 @@ function duelHost(api,G){
     $('.cnt',v).textContent=s.players.length;
     if(s.phase==='lobby'){if(G.names)G.names($('.names',v),s,act);else $('.names',v).innerHTML=s.players.map(p=>`<span>${esc(p.name)}</span>`).join('')||'<i>아직 아무도 없어요</i>';$('#st',v).disabled=!(G.ready?G.ready(s):s.players.length)}
     if(s.phase==='q'){G.tick?G.tick($('.race',v),s):rows(s.players);if(ck.now()>G.TOTAL+4||(s.players.length&&s.players.every(p=>p.done>=G.N)&&ck.now()>G.TOTAL-3))act('end')}}
-  function lobby(s){v.innerHTML=head(s)+`<p class="ask">${MG?`수업 홈페이지 → 모두 함께 → [미니게임] → [${G.title}] → [대결 들어가기]`:'이 파일에서 [대결 들어가기]를 누르고 방 번호를 넣으세요'}</p><p class="bigcode">${rm.code}</p><div class="names"></div><div class="row"><button class="btn" id="st">시작</button><button class="btn ghost" id="cl">방 닫기</button></div>`;
+  function lobby(s){v.innerHTML=head(s)+`<p class="ask">${MG?`수업 첫 화면 → 모두 함께 → [미니게임] → [${G.title}] → [대결 들어가기]`:'이 파일에서 [대결 들어가기]를 누르고 방 번호를 넣으세요'}</p><p class="bigcode">${rm.code}</p><div class="names"></div><div class="row"><button class="btn" id="st">시작</button><button class="btn ghost" id="cl">방 닫기</button></div>`;
     $('#st',v).onclick=()=>{audio();sfx.win();act('start')};$('#cl',v).onclick=()=>act('close').then(quit)}
   function race(s){v.innerHTML=head(s)+`<div id="now"></div><div class="pbar"><i></i></div>${G.race?`<div class="race">${G.race(s)}</div>`:`<div class="rank" style="height:${Math.min(ROWS,s.players.length)*2.5}em"></div>`}<div class="row"><button class="btn ghost" id="fin">지금 끝내기</button></div>`;$('#fin',v).onclick=()=>act('end')}
   /* 이름줄은 그대로 두고 자리만 옮겨서, 순위가 뒤집히는 게 보인다 */
