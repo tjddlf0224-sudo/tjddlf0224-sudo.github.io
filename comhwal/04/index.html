@@ -51,7 +51,7 @@ input:focus-visible,button:focus-visible{outline:4px solid #8fd3ff;outline-offse
 </style></head><body><main><header><h1>컴활 2급 필기 수업</h1></header>
 <form id="f"><label for="p">수업 비밀번호를 넣으세요</label><div class="r"><input id="p" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus><button>들어가기</button></div><p id="m" role="status">이 컴퓨터에서는 한 번만 넣으면 돼요.</p></form></main>
 <script>(function(){
-var SALT="Rv4EMefgqlw32x/cRjko+Q==",ITER=600000,BIN="page.bin?v=28bd0e78f4",K="cw_key",$=function(i){return document.getElementById(i)},data;
+var SALT="Rv4EMefgqlw32x/cRjko+Q==",ITER=600000,BIN="page.bin?v=7225b8fe67",K="cw_key",$=function(i){return document.getElementById(i)},data;
 var by=function(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})},b64=function(a){return btoa(String.fromCharCode.apply(null,new Uint8Array(a)))};
 function say(t,no){$("m").textContent=t;$("m").className=no?"no":""}
 function load(){return data=data||fetch(BIN).then(function(r){if(!r.ok)throw Error("net");return r.arrayBuffer()}).catch(function(){data=null;throw Error("net")})}
