@@ -41,8 +41,12 @@ const clip = t => VC[t] ||= fetch(`voice/${FILE[t]}.mp3?${ver()}`).then(r => r.o
 async function fetchVoices() { const T = Object.keys(FILE); for (let i = 0; i < T.length; i += 6) await Promise.all(T.slice(i, i + 6).map(clip)); }
 function hush1() { if (line) { for (const s of line.L) { s.onended = null; try { s.stop(); } catch {} } line = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }
 // text 는 문장 하나, 또는 이어 읽을 조각들
-export function say(text, p = 1) {
-  if (!ac) return true; const T = Array.isArray(text) ? text : [text], busy = line || (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending));
+let waitN = 0;
+export function say(text, p = 1, late = 0) {
+  if (!ac) return true; const T = Array.isArray(text) ? text : [text];
+  // 녹음이 아직 안 왔으면 잠깐 기다렸다가 같은 목소리로 읽는다
+  if (!late) { waitN++; if (T.every(t => FILE[t]) && !T.every(t => VC[t] instanceof AudioBuffer)) { const n = waitN; Promise.race([Promise.all(T.map(clip)), new Promise(r => setTimeout(r, 2500))]).then(() => { if (n === waitN) say(T, p, 1); }); return true; } }
+  const busy = line || (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending));
   if (busy) { if (p < pri) return false; hush1(); } const done = () => { if (pri === p) pri = 0; music.gain.setTargetAtTime(.5, ac.currentTime, .3); }; pri = p;
   if (T.every(t => VC[t] instanceof AudioBuffer)) {
     let t = ac.currentTime + .03; const me = line = { L: [] }; T.forEach((q, i) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = VC[q]; g.gain.value = 1.15; s.connect(g).connect(ac.destination); s.start(t); t += s.buffer.duration + .1; me.L.push(s); if (i === T.length - 1) s.onended = () => { if (line === me) { line = null; done(); } }; });
