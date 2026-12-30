@@ -1,0 +1,2 @@
+Animal recordings from Wikimedia Commons, public domain or CC0, slowed and layered (src/mix.py)
+Alligatorbellow1.ogg, 27alligator2bellow.ogg, Lion raring-sound1TamilNadu178.ogg, Elephant voice - trumpeting.ogg, Bison.wav (National Park Service), Cow in Antefasy.wav, Great Blue Heron.ogg, Pavo cristatus (call).ogg, Gobbler.ogg, Yellowstone sound library - Sandhill Crane - 001.mp3, Gull 2.ogg, Humpback whale wheezeblow.ogg (National Park Service)

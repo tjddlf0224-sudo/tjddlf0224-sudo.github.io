@@ -5,16 +5,18 @@ import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { U, TEX } from './gfx.js';
-import { makeMount, makeDino, prepare, NAMES } from './beast.js';
+import { makeMount, growAll, grown, NAMES } from './beast.js';
+import { INFO, packs, dinos, hooks, claim, settle, live as herd, shout } from './life.js';
+import { tags, portrait } from './tags.js';
 import * as W from './world.js';
-import { unlock, sfx, say, setMusic, tick, wind } from './audio.js';
+import { unlock, sfx, say, setMusic, tick, wind, cry, muffle } from './audio.js';
 import { channel, rtcAnswerer } from './net.js';
 
 const { lerp, clamp, ss, LOOK, ground } = W;
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search);
 const COLORS = ['#ff8a3d', '#2fb6c9'], mode = 'drive', kind = 'fly', V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 let phase = 'title', startAt = 0, ready = false;
-const riders = [0, 1].map(i => ({ i, on: i === 0, p: V3(0, 60, 210), vel: V3(0, 0, 0), yaw: 0, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 0, idle: 0, wp: 0, eggs: 0, cloud: 0, rig: new THREE.Group(), mount: null, cam: new THREE.PerspectiveCamera(68, 16 / 9, .15, 5000) }));
+const riders = [0, 1].map(i => ({ i, on: i === 0, p: V3(0, 60, 210), vel: V3(0, 0, 0), yaw: 0, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 0, idle: 0, wp: 0, sub: 0, cloud: 0, rig: new THREE.Group(), mount: null, cam: new THREE.PerspectiveCamera(68, 16 / 9, .15, 5000) }));
 
 // ---------- 화면
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -64,7 +66,7 @@ const fx = new THREE.Mesh(fxG, new THREE.ShaderMaterial({ transparent: true, dep
 for (let i = 0; i < FXN; i++) fxs.push({ t: 0 }); fx.frustumCulled = false; fx.renderOrder = 5; scene.add(fx);
 const TC = new THREE.Color();
 // dust 가 1이면 먼지·물보라처럼 퍼지는 연기, glow 는 밝기
-function burst(x, y, z, n, colors, pw = 5, up = 5, size = 1, V = null, o = {}) { for (let i = 0; i < n; i++) { const f = fxs[fxi]; TC.set(colors[i % colors.length]).multiplyScalar(o.glow || 1); Object.assign(f, { T: (.5 + Math.random() * .6) * (o.life || 1), x: x + (Math.random() - .5), y, z, vx: (Math.random() - .5) * pw * 2, vy: Math.random() * up + (o.dust ? .3 : 1), vz: (Math.random() - .5) * pw * 2, k: size * (.13 + Math.random() * .2) * (o.dust ? 7 : 1), g: o.dust ? 1 : 11, dust: o.dust, r: TC.r, gg: TC.g, b: TC.b, a: o.a || 1 }); if (V) { f.vx += V.x; f.vy += V.y; f.vz += V.z; } f.t = f.T; fxi = (fxi + 1) % FXN; } }
+function burst(x, y, z, n, colors, pw = 5, up = 5, size = 1, V = null, o = {}) { for (let i = 0; i < n; i++) { const f = fxs[fxi]; TC.set(colors[i % colors.length]).multiplyScalar(o.glow || 1); Object.assign(f, { T: (.5 + Math.random() * .6) * (o.life || 1), x: x + (Math.random() - .5), y, z, vx: (Math.random() - .5) * pw * 2, vy: Math.random() * up + (o.dust ? .3 : 1), vz: (Math.random() - .5) * pw * 2, k: size * (.13 + Math.random() * .2) * (o.dust ? 7 : 1), g: o.rise ? -3 : o.dust ? 1 : 11, dust: o.dust, r: TC.r, gg: TC.g, b: TC.b, a: o.a || 1 }); if (V) { f.vx += V.x; f.vy += V.y; f.vz += V.z; } f.t = f.T; fxi = (fxi + 1) % FXN; } }
 function fxStep(dt) { fxs.forEach((f, i) => { if (f.t > 0) { f.t -= dt; f.vy -= f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; const u = Math.max(0, f.t / f.T), k = f.k * (f.dust ? 1.7 - u : Math.min(1, u * 2.5)); fxA.setXYZW(i, f.x, f.y, f.z, k); fxC.setXYZW(i, f.r, f.gg, f.b, f.dust ? 1 + u * .55 * f.a : f.a * Math.min(1, u * 3)); } else fxA.setW(i, 0); }); fxA.needsUpdate = fxC.needsUpdate = true; }
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); comp.setPixelRatio(ratio); comp.setSize(innerWidth, innerHeight); }
 addEventListener('resize', () => { ratio = Math.min(ratio, Math.sqrt(2.3e6 / (innerWidth * innerHeight))); resize(); }); resize();
@@ -111,65 +113,40 @@ $('bDrive').onclick = () => { unlock(); full(); connect(); phase = 'lobby'; show
 $('bGo').onclick = () => { unlock(); start(); };
 $('bBack').onclick = () => title();
 function lobby() { const l = live(); [0, 1].forEach(i => { const p = l.find(q => q.slot === i); $('seat' + i).classList.toggle('in', !!p); $('seat' + i).querySelector('b').textContent = p ? '준비됐어요' : i ? '두 번째 핸드폰' : '첫 번째 핸드폰'; }); $('bGo').textContent = l.length ? '출발!' : '키보드로 해 보기'; if (phase === 'ride' && l.some(p => p.slot === 1) && !riders[1].on) join(riders[1]); }
-function place(r, x, y, z, yaw) { r.p.set(x, y, z); Object.assign(r, { yaw, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 24, idle: 0, wp: 0, eggs: 0 }); }
+function place(r, x, y, z, yaw) { r.p.set(x, y, z); Object.assign(r, { yaw, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 24, idle: 0, wp: 0, sub: 0 }); }
 function join(r) { const o = riders[1 - r.i]; place(r, o.p.x + Math.cos(o.yaw) * 16, o.p.y + 4, o.p.z - Math.sin(o.yaw) * 16, o.yaw); r.on = true; $('hud').classList.toggle('two', riders[0].on && riders[1].on); refresh = 0; }
 function title() { phase = 'title'; setMusic(false); riders[1].on = false; riders[0].on = true; place(riders[0], 20, 62, 330, 0); riders[0].idle = 99; refresh = 0; show('title'); tell({ k: 'st', phase, mode, kind }); }
 function start() {
   const l = live(); riders[0].on = !l.length || l.some(p => p.slot === 0); riders[1].on = l.some(p => p.slot === 1);
-  const two = riders[0].on && riders[1].on; riders.forEach(r => place(r, two ? (r.i ? 11 : -11) : 0, 48, 300, 0)); for (const e of eggs) e.off = 0; for (const d of dinos) d.said = 0; for (const k in been) delete been[k];
-  phase = 'count'; startAt = now(); lastN = 9; show('hud'); $('hud').classList.toggle('two', two); total = 0; tray(); $('name').className = ''; refresh = 0; setMusic(true, 0); tell({ k: 'st', phase: 'ride', mode, kind });
+  const two = riders[0].on && riders[1].on; riders.forEach(r => place(r, two ? (r.i ? 11 : -11) : 0, 48, 300, 0)); for (const P of packs) P.said = -999; for (const k in met) delete met[k]; for (const k in been) delete been[k];
+  phase = 'count'; startAt = now(); lastN = 9; show('hud'); $('hud').classList.toggle('two', two); $('name').className = ''; refresh = 0; setMusic(true, 0); tell({ k: 'st', phase: 'ride', mode, kind });
 }
 
-// ---------- 알 세기
-let total = 0;
-const ONES = ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
-const eggSVG = (c, k = 1) => `<svg viewBox="0 0 40 50" style="--k:${k}"><path fill="${c}" stroke="#1d2a22" stroke-width="2.5" d="M20 3c9 0 16 14 16 26a16 17 0 0 1-32 0C4 17 11 3 20 3z"/></svg>`;
-$('tray').innerHTML = '<i></i>'.repeat(10);
-function tray(c) {
-  const n = total === 0 ? 0 : (total - 1) % 10 + 1, cells = $('tray').children;
-  if (n <= 1) for (const e of cells) e.innerHTML = '';
-  if (c) cells[n - 1].innerHTML = eggSVG(c);
-  $('num').textContent = n || ''; $('num').classList.remove('bump'); void $('num').offsetWidth; $('num').classList.add('bump');
-  const b = Math.floor(total / 10); $('baskets').innerHTML = '<svg viewBox="0 0 50 40"><path d="M9 18a16 15 0 0 1 32 0" fill="none" stroke="#fff6df" stroke-width="4"/><path d="M3 17h44l-6 21H9z" fill="#d08a45" stroke="#fff6df" stroke-width="3"/><text x="25" y="33" text-anchor="middle" font-size="15" fill="#fff6df">10</text></svg>'.repeat(b);
+// ---------- 만난 공룡 소개
+const met = {}; let nameT = -9;
+function meet(P) { // 이름과 특징을 말하고, 아이와 나란히 선 크기 카드를 잠깐 보여 준다
+  const I = INFO[P.name], n = met[P.name] = (met[P.name] || 0) + 1; for (const q of packs) if (q.name === P.name) q.said = clock; nameT = 6.5;
+  $('nameT').textContent = P.name; $('nameT').style.fontSize = P.name.length > 8 ? 'calc(var(--u)*2.6)' : ''; $('name').dataset.at = I.at; $('pic').replaceChildren(portrait(P.name)); $('name').className = 'on'; say(`${P.name}! ${I.say[(n - 1) % I.say.length]}`, 2);
 }
-function gotEgg(e, r) { total++; r.eggs++; tray(e.c); const n = (total - 1) % 10; say(n === 9 ? '열! 열 개 모았어요!' : ONES[n], 1); n === 9 ? sfx.fanfare() : sfx.egg(); burst(e.x, e.y, e.z, 22, ['#ffe680', '#ffffff', e.c], 9, 9, 4, r.vel, { glow: 2.4 }); const p = live().find(p => p.slot === r.i); if (p) p.rtc.send({ k: 'egg', n: r.eggs }); }
-const FACT = { 트리케라톱스: ['뿔이 세 개', '뿔이 하나, 둘, 셋!'], 브라키오사우루스: ['목이 길어요', '목이 아주아주 길어요.'], 파라사우롤로푸스: ['머리에 긴 볏', '머리에 긴 볏이 있어요.'], 스테고사우루스: ['등에 뼈판', '등에 뾰족뾰족 뼈판이 있어요.'], 프테라노돈: ['하늘을 날아요', '하늘을 훨훨 날아요.'], 안킬로사우루스: ['꼬리 방망이', '꼬리에 단단한 방망이가 있어요.'], 플레시오사우루스: ['물에서 헤엄쳐요', '물에서 첨벙첨벙 헤엄쳐요.'], 티라노사우루스: ['이빨이 커요', '이빨이 커다래요. 우리도 크아앙!'] };
-function label(n) { $('nameT').textContent = n; $('name').className = 'on'; nameT = 5; say(`${n}! ${FACT[n][1]}`, 2); }
+let clock = 0;
+function greet(dt) {
+  if (phase !== 'ride') return; for (const P of packs) { if (P.near > 150) continue;
+    P.cry -= dt; if (P.cry < 0) { P.cry = 8 + Math.random() * 12; const d = P.m.find(d => d.g.visible && !d.kid); if (d && nameT < 2) { d.roar = Math.max(d.roar, 1.1); hooks.cry(P, d); } }
+    if (nameT > -2.5 || clock - P.said < 75) continue; const r = P.who, f = fwd(r); let ok = 0; for (const d of P.m) { if (!d.g.visible || d.ds > 72 + d.len * 1.8) continue; const p = d.g.position, k = (p.x - r.p.x) * f.x + (p.y - r.p.y) * f.y + (p.z - r.p.z) * f.z; if (k > d.ds * .62 && (p.y > -2.5) !== (r.sub > 0)) ok = 1; } if (ok) { meet(P); break; }
+  }
+}
+const near = P => 1 - W.ss(20, 190, P.near);
+hooks.cry = (P, d, big) => { if (phase === 'ride') cry(INFO[P.name].cry, near(P) * (big ? 1 : .55), d.kid ? 1.6 : 1); };
+hooks.splash = (x, z, v) => { burst(x, .4, z, 14, ['#e8f6f7', '#ffffff'], 4, 9, 3); if (phase === 'ride') { let d = 1e9; for (const r of riders) if (r.on) d = Math.min(d, Math.hypot(x - r.p.x, z - r.p.z)); if (d < 130) sfx.splash(.35 * (1 - d / 130)); } };
+hooks.thud = (P, d) => { if (phase === 'ride') sfx.thud(near(P) * .7); burst(d.g.position.x, d.g.position.y + 4, d.g.position.z, 8, ['#e8d9b4'], 3, 3, 3, null, { dust: 1, a: .5 }); };
 
 const keys = {}; addEventListener('keydown', e => { if (/^(Arrow|Space)/.test(e.code) && phase !== 'title' && phase !== 'lobby') e.preventDefault(); if (e.repeat) return; keys[e.code] = 1; if (phase === 'ride') { if (e.code === 'Space') riders[0].want = 1; if (e.code === 'KeyF') riders[1].want = 1; } if (e.code === 'Escape' && phase !== 'title') title(); });
 addEventListener('keyup', e => keys[e.code] = 0);
 
-// ---------- 공룡들
-const dinos = [], add = (name, x, z, o = {}) => { const g = makeDino(name), k = o.k ?? 1.8; g.scale.setScalar(k); g.visible = false; scene.add(g); dinos.push({ name, g, k, hx: x, hz: z, r: o.r ?? 16, sp: o.sp ?? 2.4, a: Math.random() * 6.28, dir: Math.random() < .5 ? 1 : -1, y: o.y, w: o.w ?? 1, amp: o.amp ?? 0, wow: 0, said: 0, seed: Math.random() * 9 }); };
-function herds() {
-  const F = '프테라노돈', L = W.LAG, P = W.VOLC;
-  for (const [x, z, k] of [[-38, 120, 1.9], [-62, 150, 1.8], [-30, 165, 1.1]]) add('트리케라톱스', x, z, { k });
-  for (const [x, z, k] of [[110, 60, 2.3], [150, 130, 2], [-150, 330, 2.3], [-190, 290, 1.5], [L[0] + 150, L[1] - 190, 2.3]]) add('브라키오사우루스', x, z, { k, r: 24 });
-  for (let i = 0; i < 6; i++) add('파라사우롤로푸스', 70 + i % 3 * 16, 250 + (i >> 1) * 20, { k: i % 3 ? 1.9 : 1.3, r: 34, sp: 7, w: 1.7 });
-  for (let i = 0; i < 4; i++) add('파라사우롤로푸스', W.FLOW[0] - 60 + i * 24, W.FLOW[1] + 30, { k: 1.8, r: 30, sp: 5, w: 1.4 });
-  for (const [x, z, k] of [[60, -90, 2], [90, -60, 1.3], [W.FLOW[0] + 70, W.FLOW[1] - 50, 2], [-330, 200, 2]]) add('스테고사우루스', x, z, { k });
-  for (const [x, z] of [[-110, 20], [W.FLOW[0] - 90, W.FLOW[1] - 70], [420, 420]]) add('안킬로사우루스', x, z, { k: 2.2 });
-  for (const [x, z, k] of [[P[0] - 330, P[1] - 60, 2.1], [P[0] - 290, P[1] + 170, 2], [-420, 100, 2]]) add('티라노사우루스', x, z, { k, r: 26, sp: 4 });
-  for (const [x, z, k, r] of [[L[0] + 30, L[1], 2, 60], [L[0], L[1] + 40, 1.4, 45], [-1080, 80, 2.4, 60], [120, 1190, 2.4, 60]]) add('플레시오사우루스', x, z, { k, r, sp: 6, y: -1 });
-  for (let i = 0; i < 5; i++) add(F, W.RIVER[105 + i * 4].x, W.RIVER[105 + i * 4].z, { y: 48 + i * 5, r: 26, sp: 11, k: 2.4, amp: 5 });
-  for (let i = 0; i < 6; i++) add(F, -60 + i * 9, 60 + i * 6, { y: 336 + i * 5, r: 120 + i * 12, sp: 15, k: 2.6, amp: 9 });
-  for (let i = 0; i < 4; i++) add(F, 0, 60, { y: 62 + i * 7, r: 150 + i * 15, sp: 13, k: 2.3, amp: 6 });
-  for (let i = 0; i < 3; i++) add(F, L[0], L[1], { y: 70 + i * 7, r: 110 + i * 15, sp: 13, k: 2.3, amp: 6 });
-}
-function herdStep(d, dt, T) {
-  let ds = 1e9, near = null; for (const r of riders) if (r.on) { const q = Math.hypot(d.g.position.x - r.p.x, d.g.position.y - r.p.y, d.g.position.z - r.p.z); if (q < ds) { ds = q; near = r; } }
-  const air = d.name === '프테라노돈'; d.a += d.dir * d.sp / d.r * dt; const x = d.hx + Math.cos(d.a) * d.r, z = d.hz + Math.sin(d.a) * d.r, gy = ground(x, z);
-  d.g.visible = ds < 420 && (d.y !== undefined || gy > 1); d.g.position.set(x, d.y !== undefined ? d.y + Math.sin(T * .5 + d.seed) * d.amp : gy - .1, z); if (!d.g.visible) return;
-  d.g.rotation.y = -d.a + (d.dir > 0 ? Math.PI : 0); if (air) d.g.rotation.z = d.dir * .22; else if (d.y === undefined) { const c = Math.sin(d.g.rotation.y), e = Math.cos(d.g.rotation.y); d.g.rotation.x = clamp((ground(x - c * 4, z - e * 4) - ground(x + c * 4, z + e * 4)) / 8, -.5, .5); d.g.rotation.order = 'YXZ'; }
-  if (d.g.userData.lod) d.g.userData.lod(ds > 75);
-  if (d.wow > 0) d.wow -= dt; if (ds < 240 || air) d.g.userData.anim(T + d.seed, d.y === undefined ? d.w * .8 : 0, d.wow > 0 ? Math.sin(Math.min(1, d.wow) * Math.PI) : 0);
-  if (phase === 'ride' && ds < 85 && !d.said && nameT <= -7) { const f = fwd(near), k = (d.g.position.x - near.p.x) * f.x + (d.g.position.y - near.p.y) * f.y + (d.g.position.z - near.p.z) * f.z; if (k > ds * .72) { for (const e of dinos) if (e.name === d.name) e.said = 1; label(d.name); } }
-}
-
 // ---------- 날기
-let lastN = 9, nameT = -9, refresh = 0, eggs = [], frames = 0; const been = {}, FV = V3(0, 0, 0);
+let lastN = 9, refresh = 0, frames = 0; const been = {}, FV = V3(0, 0, 0);
 const fwd = r => FV.set(-Math.sin(r.yaw) * Math.cos(r.pitch), Math.sin(r.pitch), -Math.cos(r.yaw) * Math.cos(r.pitch));
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), floorAt = (x, z) => Math.max(0, ground(x, z));
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), floorAt = (x, z) => { const g = ground(x, z); return g > -4 ? Math.max(0, g) : g < -12 ? g : (g + 4) * 1.5; };
 function tour(r) { // 아무도 조종하지 않으면 섬을 한 바퀴 구경시켜 준다
   const P = W.TOUR; if (r.idle < 90 && !r.auto) { let b = 1e9; P.forEach((q, i) => { const d = Math.hypot(q[0] - r.p.x, (q[1] - r.p.y) * 2, q[2] - r.p.z); if (d < b) { b = d; r.wp = i; } }); r.wp = (r.wp + 1) % P.length; } r.auto = 1;
   let q = P[r.wp]; if (Math.hypot(q[0] - r.p.x, q[2] - r.p.z) < 48) { r.wp = (r.wp + 1) % P.length; q = P[r.wp]; }
@@ -189,27 +166,28 @@ function fly(r, dt) {
   r.steer = lerp(r.steer, st, 1 - Math.exp(-dt * 6)); r.climb = lerp(r.climb, up, 1 - Math.exp(-dt * 4)); r.turn = lerp(r.turn || 0, r.steer * .8 + help, 1 - Math.exp(-dt * 5)); r.yaw -= r.turn * dt;
   let tp = r.climb * (r.climb > 0 ? .62 : .55); if (rise) tp = Math.max(tp, rise * .8); r.wood = lerp(r.wood || 0, W.canopyAt(p.x + sx * 24, p.z + sz * 24), 1 - Math.exp(-dt * 2.2)); const flo = Math.max(floorAt(p.x, p.z), floorAt(p.x + sx * 22, p.z + sz * 22) - 6) + 8 + r.wood; if (p.y < flo && r.wood > 1) tp = Math.max(tp, clamp((flo - p.y) / 14, 0, .5)); if (p.y < flo + 14 && tp < 0) tp *= clamp((p.y - flo) / 14, 0, 1); if (p.y > W.CEIL - 30 && tp > 0) tp *= clamp((W.CEIL - p.y) / 30, 0, 1);
   r.pitch = lerp(r.pitch, tp, 1 - Math.exp(-dt * 2.6)); r.boost = Math.max(0, r.boost - dt);
-  const v = phase === 'count' ? 10 : (27 - Math.sin(r.pitch) * 9 + (r.boost > 0 ? 17 : 0)) * slow * (phase === 'title' ? .8 : 1); r.speed = lerp(r.speed, v, 1 - Math.exp(-dt * 1.8));
+  const v = phase === 'count' ? 10 : (27 - Math.sin(r.pitch) * 9 + (r.boost > 0 ? 17 : 0)) * slow * (r.sub ? .74 : 1) * (phase === 'title' ? .8 : 1); r.speed = lerp(r.speed, v, 1 - Math.exp(-dt * 1.8));
   r.vel.copy(fwd(r)).multiplyScalar(r.speed); p.addScaledVector(r.vel, dt);
   // 땅과 벽: 부딪히지 않고 미끄러진다
   for (let i = 0; i < 4; i++) { const g = floorAt(p.x, p.z) + 6; if (p.y >= g) break; const gx = (ground(p.x + 4, p.z) - ground(p.x - 4, p.z)) / 8, gz = (ground(p.x, p.z + 4) - ground(p.x, p.z - 4)) / 8, l = Math.hypot(gx, gz); if (l > 1.1 && g - p.y > 1.5) { p.x -= gx / l * .8; p.z -= gz / l * .8; } else { p.y = lerp(p.y, g, 1 - Math.exp(-dt * 9)); if (g - p.y > 5) p.y = g - 5; break; } }
   for (const o of W.ISLES) { const dx = p.x - o.x, dy = (p.y - o.y + o.r * .42) * 1.5, dz = p.z - o.z, d = Math.hypot(dx, dy, dz), R = o.r * 1.08; if (d < R) { p.addScaledVector(V3(dx, dy, dz), (R - d) / d * Math.min(1, dt * 8)); } }
-  p.y = clamp(p.y, 5, W.CEIL);
-  if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); for (const d of dinos) if (d.g.visible && d.g.position.distanceTo(p) < 170) d.wow = 1.4; } } r.roar = Math.max(0, r.roar - dt * 1.3);
+  // 물낯에 어중간하게 걸치지 않도록 위나 아래로 밀어 준다
+  { const e = p.y + 4.15; if (Math.abs(e) < 2.2 && floorAt(p.x, p.z) < -9) p.y += (Math.abs(r.pitch) > .06 ? Math.sign(r.pitch) : r.sub ? -1 : 1) * dt * 7; }
+  p.y = clamp(p.y, W.DEEP, W.CEIL); { const s = p.y < -4.15 ? 1 : 0; if (s !== r.sub) { r.sub = s; if (phase !== 'title') sfx.splash(.8); burst(p.x + sx * 8, .5, p.z + sz * 8, 60, ['#e8f6f7', '#ffffff', '#bfeef2'], 9, 14, 5, r.vel.clone().multiplyScalar(.6)); if (s && phase === 'ride' && r.idle < 90 && !(clock - (been.sub ?? -999) < 90)) { say(been.sub === undefined ? '첨벙! 바닷속 세상이에요!' : '첨벙!', 2); been.sub = clock; nameT = Math.min(nameT, -3); } } }
+  if (r.sub && Math.random() < dt * 14) burst(p.x + sx * 6 + (Math.random() - .5) * 9, p.y - 1 + Math.random() * 4, p.z + sz * 6 + (Math.random() - .5) * 9, 1, ['#d8fbff'], .7, 2, 2.2, null, { rise: 1, a: .75, life: 2.6 });
+  if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); const P = shout(p); if (P) setTimeout(() => { const d = P.m.find(d => d.g.visible); if (d) hooks.cry(P, d, 1); }, 750); } } r.roar = Math.max(0, r.roar - dt * 1.3);
   const c = W.inCloud(p); if (c > .12 && r.cloud <= .12 && phase === 'ride') sfx.puff(); r.cloud = c;
   if (c > .1 && Math.random() < dt * 26) { const f = fwd(r); burst(p.x + f.x * 30 + (Math.random() - .5) * 26, p.y + f.y * 30 + (Math.random() - .3) * 16, p.z + f.z * 30 + (Math.random() - .5) * 26, 1, ['#ffffff'], 1, 1, 6, null, { dust: 1, a: .8, life: 1.5 }); }
-  if (p.y < 13 && ground(p.x, p.z) < 0 && Math.random() < dt * 40) burst(p.x + (Math.random() - .5) * 5, .4, p.z, 3, ['#e8f6f7', '#ffffff'], 3, 6, 1.6, r.vel.clone().multiplyScalar(.5)); // 물 위를 스치면 물보라
-  if (phase === 'ride') for (const e of eggs) { if (e.off > 0) continue; const dx = e.x - p.x, dy = e.y - p.y - 2.6, dz = e.z - p.z; const q = dx * dx + dy * dy + dz * dz; if (q < 90) { gotEgg(e, r); e.off = 75; e.x = e.hx; e.y = e.hy; e.z = e.hz; } else if (q < 1300) { const k = Math.min(1, dt * 2.6); e.x -= dx * k; e.y -= dy * k; e.z -= dz * k; } }
+  if (p.y < 13 && p.y > -1 && ground(p.x, p.z) < 0 && Math.random() < dt * 40) burst(p.x + (Math.random() - .5) * 5, .4, p.z, 3, ['#e8f6f7', '#ffffff'], 3, 6, 1.6, r.vel.clone().multiplyScalar(.5)); // 물 위를 스치면 물보라
   // 처음 가 보는 곳은 말로 알려 준다
-  if (phase === 'ride') { const b = W.biome(p.x, p.z), z = p.y > 262 ? 'top' : c > .3 ? 'cloud' : b.dr < 45 && p.y < 88 ? 'can' : b.vol > .5 ? 'vol' : b.snow > .5 ? 'snow' : b.lag > .6 ? 'lag' : ''; r.zone = z; if (z && !been[z] && r.idle < 90) { been[z] = 1; say({ top: '우와, 구름 위로 올라왔어요!', cloud: '몽실몽실 구름 속이에요!', can: '협곡 사이로 날아가요!', vol: '뜨거운 화산이에요!', snow: '하얀 눈산이에요!', lag: '폭포가 쏴아 떨어져요!' }[z], 2); } }
+  if (phase === 'ride') { const b = W.biome(p.x, p.z), z = r.sub ? 'sub' : p.y > 262 ? 'top' : c > .3 ? 'cloud' : b.dr < 45 && p.y < 88 ? 'can' : b.vol > .5 ? 'vol' : b.snow > .5 ? 'snow' : b.lag > .6 ? 'lag' : ''; r.zone = z; if (z && z !== 'sub' && !been[z] && r.idle < 90) { been[z] = 1; say({ top: '우와, 구름 위로 올라왔어요!', cloud: '몽실몽실 구름 속이에요!', can: '협곡 사이로 날아가요!', vol: '뜨거운 화산이에요!', snow: '하얀 눈산이에요!', lag: '폭포가 쏴아 떨어져요!' }[z], 2); } }
 }
 function update(dt, T) {
-  U.uTime.value = T % 3600; nameT -= dt; if (nameT <= 0 && $('name').className) $('name').className = '';
+  U.uTime.value = T % 3600; nameT -= dt; clock += dt; if (nameT <= 0 && $('name').className) $('name').className = '';
   if (phase === 'count') { const n = 3 - Math.floor((now() - startAt) / 900); if (n !== lastN) { lastN = n; $('count').textContent = n > 0 ? n : n === 0 ? '출발!' : ''; $('count').classList.remove('pop'); void $('count').offsetWidth; $('count').classList.add('pop'); if (n >= 0) n ? sfx.cue() : (sfx.roar(), riders.forEach(r => r.roar = 1)); } if (n < 0) { phase = 'ride'; $('count').textContent = ''; } }
   for (const r of riders) if (r.on) fly(r, dt);
-  const a = riders.find(r => r.on); if (phase === 'ride') { const m = { can: 2, vol: 3, top: 1, cloud: 1 }[a.zone] ?? 0; if (m !== lookM) { lookM = m; setMusic(true, m); } wind(.03 + a.speed * .0022 + a.cloud * .05); }
-  for (const e of eggs) { if (e.off > 0) e.off -= dt; let d = 1e9; for (const r of riders) if (r.on) d = Math.min(d, Math.hypot(e.x - r.p.x, e.y - r.p.y, e.z - r.p.z)); e.g.visible = e.off <= 0 && d < 430; e.g.children[1].visible = d < 150; if (e.g.visible) { e.g.position.y = e.y + Math.sin(T * 2.4 + e.x) * .7; e.g.rotation.y = T * 1.5 + e.x; } }
-  for (const d of dinos) herdStep(d, dt, T);
+  const a = riders.find(r => r.on); if (phase === 'ride') { const m = { can: 2, vol: 3, top: 1, cloud: 1, sub: 4 }[a.zone] ?? 0; if (m !== lookM) { lookM = m; setMusic(true, m); } wind(a.sub ? .02 : .03 + a.speed * .0022 + a.cloud * .05); } muffle(riders.every(r => !r.on || r.sub));
+  herd(dt, T, riders); greet(dt);
   smoke.forEach((p, i) => { const u = (i / smoke.length + T * .012) % 1, g = 1 - ss(0, .22, u); p.position.set(W.VOLC[0] + u * u * 230 + Math.sin(i * 2.4) * 16 * u, crater + 12 + u * 260, W.VOLC[1] + Math.cos(i * 1.7) * 14); p.scale.setScalar(52 + u * 190); p.material.color.setRGB(.3 + g * 1.5, .27 + g * .4, .28 + g * .08); p.material.opacity = Math.min(1, u * 9) * (1 - u) * .8; });
   if (a && Math.random() < dt * 20) for (const [x, z] of W.MISTS) if (Math.hypot(x - a.p.x, z - a.p.z) < 320) burst(x + (Math.random() - .5) * 16, 1, z + (Math.random() - .5) * 10, 1, ['#f2fafa'], 5, 5, 7, null, { dust: 1, a: .7, life: 2 });
   if (a && Math.hypot(W.VOLC[0] - a.p.x, W.VOLC[1] - a.p.z) < 480 && Math.random() < dt * 16) burst(W.VOLC[0], crater + 6, W.VOLC[1], 3, ['#ffb04a', '#ff7a1f'], 13, 40, 7, null, { glow: 5, life: 2.6 });
@@ -225,19 +203,24 @@ function lookAt(r) { // 자리마다 하늘빛이 조금씩 달라진다
   for (const k in LOOK[0]) if (typeof LOOK[0][k] === 'number') MIX[k] = LOOK.reduce((a, l, i) => a + l[k] * w[i], 0); else { const c = MIX[k] ||= new THREE.Color(); c.setRGB(0, 0, 0); LOOK.forEach((l, i) => { c.r += l[k].r * w[i]; c.g += l[k].g * w[i]; c.b += l[k].b * w[i]; }); }
   const h = ss(200, 380, r.p.y); MIX.top.lerp(HIGH, h * .5); MIX.cov = lerp(.3, .12, h); return MIX;
 }
+// 물속 빛깔과 빛줄기
+const SEA = { ...LOOK[2], top: new THREE.Color(.16, .82, .92), hor: new THREE.Color(.033, .431, .544), sun: new THREE.Color(1, 1.05, .9), si: 2.6, gnd: new THREE.Color(.34, .5, .42), env: .9, cov: 0, fogC: new THREE.Color(.035, .46, .58) };
+const rays = new THREE.Group(); { const g = new THREE.PlaneGeometry(1, 1).translate(0, -.5, 0), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uTime: U.uTime }, vertexShader: 'varying vec2 u;varying float s,d;void main(){u=uv;vec4 w=modelMatrix*vec4(position,1.);s=modelMatrix[3].x*.13+modelMatrix[3].z*.17;w.x-=position.y*-16.;vec4 m=viewMatrix*w;d=-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec2 u;varying float s,d;uniform float uTime;void main(){float a=pow(1.-abs(u.x*2.-1.),1.7)*pow(u.y,1.3)*(.55+.45*sin(uTime*.7+s*9.))*smoothstep(3.,22.,d)*exp(-d*.011);gl_FragColor=vec4(vec3(.6,1.,.9)*a*.2,1.);}' }); for (let i = 0; i < 26; i++) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 6; rays.add(q); } rays.visible = false; scene.add(rays); }
+function shafts(cam) { const S = 34, X = Math.round(cam.position.x / S), Z = Math.round(cam.position.z / S); let k = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = rays.children[k++], a = X + i, b = Z + j, h = Math.sin(a * 127.1 + b * 311.7) * 43758.5, u = h - Math.floor(h); q.position.set(a * S + u * 26, -.2, b * S + (u * 7 % 1) * 26); q.scale.set(5 + u * 9, 48, 1); q.rotation.y = Math.atan2(cam.position.x - q.position.x, cam.position.z - q.position.z); } rays.updateMatrixWorld(true); }
 let drawT = 0;
-function draw(dt, T) { drawT = T; const two = riders.filter(r => r.on).length > 1; grade.uniforms.two.value = two ? 1 : 0; bloom.strength = .26; comp.render(dt); }
+function draw(dt, T) { drawT = T; const two = riders.filter(r => r.on).length > 1; grade.uniforms.two.value = two ? 1 : 0; bloom.strength = .26; comp.render(dt); tags(riders, phase === 'ride', dt); }
 const E = new THREE.Euler(0, 0, 0, 'YXZ'), TG = V3(0, 0, 0);
 function drawViews(target) {
   const T = drawT, on = riders.filter(r => r.on), W2 = target.width, H2 = target.height, two = on.length > 1;
   for (const r of riders) { r.rig.visible = r.on; if (!r.on) continue; const bob = Math.sin(T * 3.2) * .22; r.rig.position.copy(r.p); r.rig.position.y += bob; r.rig.quaternion.setFromEuler(E.set(r.pitch, r.yaw, -r.steer * .5 - (r.turn || 0) * .1)); r.mount.userData.anim(T, r.steer, r.roar, 0); r.rig.updateMatrixWorld(true); }
   on.forEach((r, n) => {
-    const L = lookAt(r), cam = r.cam, c = r.cloud * r.cloud * (3 - 2 * r.cloud); setSky(L, 0); skyMat.uniforms.white.value = c * .93; U.uSkyT.value.copy(L.top); U.uSkyH.value.copy(L.hor); U.uSunC.value.copy(L.sun);
-    hemi.color.copy(L.hor); hemi.groundColor.copy(L.gnd); hemi.intensity = 1.15; sun.color.copy(L.sun); sun.intensity = L.si; scene.environment = ENV[0]; scene.environmentIntensity = L.env;
-    scene.fog.color.copy(L.hor).lerp(L.top, .12).lerp(WHITE, c); scene.fog.near = lerp(500, 2, c); scene.fog.far = lerp(2700, 75, Math.pow(c, .35));
+    const cam = r.cam, sub = r.p.y < -4.15, L = sub ? SEA : lookAt(r), c = r.cloud * r.cloud * (3 - 2 * r.cloud); setSky(L, 0); skyMat.uniforms.white.value = c * .93; U.uSkyT.value.copy(L.top); U.uSkyH.value.copy(L.hor); U.uSunC.value.copy(L.sun);
+    W.under(sub); rays.visible = sub; if (sub) skyMat.uniforms.white.value = 0;
+    hemi.color.copy(L.hor); hemi.groundColor.copy(L.gnd); hemi.intensity = sub ? 2.5 : 1.15; sun.color.copy(L.sun); sun.intensity = L.si; scene.environment = ENV[0]; scene.environmentIntensity = L.env;
+    scene.fog.color.copy(L.hor).lerp(L.top, .12).lerp(WHITE, c); scene.fog.near = lerp(500, 2, c); scene.fog.far = lerp(2700, 75, Math.pow(c, .35)); if (sub) { scene.fog.color.copy(SEA.fogC); scene.fog.near = -1; scene.fog.far = 1; }
     cam.aspect = (two ? W2 / 2 : W2) / H2; cam.fov = cam.aspect < 1.1 ? 80 : 68 + (r.boost > 0 ? 5 : 0); cam.updateProjectionMatrix();
     cam.position.set(0, 4.15, .45).applyQuaternion(r.rig.quaternion).add(r.rig.position); cam.quaternion.setFromEuler(E.set(r.pitch * .92 - .15 + r.roar * .03, r.yaw - r.steer * .05, -r.steer * .3)); cam.updateMatrixWorld();
-    sky.position.copy(cam.position); U.uSunV.value.copy(SUN).transformDirection(cam.matrixWorldInverse);
+    if (sub) shafts(cam); sky.position.copy(cam.position); U.uSunV.value.copy(SUN).transformDirection(cam.matrixWorldInverse);
     // 높이 날수록 그림자 범위를 넓힌다
     const g = floorAt(r.p.x, r.p.z), h = Math.round(clamp(48 + (r.p.y - g) * 1.05, 55, 240) / 16) * 16, q = h * 2 / 2048 * 8, sc = sun.shadow.camera; TG.set(r.p.x - Math.sin(r.yaw) * h * .72, 0, r.p.z - Math.cos(r.yaw) * h * .72); TG.y = lerp(floorAt(TG.x, TG.z), r.p.y, .25); TG.set(Math.round(TG.x / q) * q, Math.round(TG.y / q) * q, Math.round(TG.z / q) * q);
     sc.left = sc.bottom = -h; sc.right = sc.top = h; sc.updateProjectionMatrix(); sun.shadow.normalBias = h * .0016; sun.target.position.copy(TG); sun.position.copy(TG).addScaledVector(LIGHT, 520); sun.target.updateMatrixWorld();
@@ -255,11 +238,11 @@ function loop(t) {
   if (!document.hidden && raw < .5) { slowN = slowN * .97 + (raw > .024 ? 1 : 0) * .03; if (slowN > .6 && ratio > .55) { ratio *= .85; resize(); slowN = 0; } }
 }
 const wake = async () => { try { await navigator.wakeLock.request('screen'); } catch {} }; document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake()); wake();
-if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; }, riders, phones, dinos, get eggs() { return eggs; }, get total() { return total; }, get phase() { return phase; }, set phase(v) { phase = v; }, get frames() { return frames; }, get ratio() { return ratio; }, code, start, title, live, connect, W, step(n, dt = .033, dr = true) { for (let i = 0; i < n; i++) { G.T = (G.T || 10) + dt; update(dt, G.T); } if (dr) { refresh = 0; update(0, G.T); draw(dt, G.T); } }, show, info: () => renderer.info.render };
+if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; }, riders, phones, dinos, packs, met, get phase() { return phase; }, set phase(v) { phase = v; }, get frames() { return frames; }, get ratio() { return ratio; }, code, start, title, live, connect, W, step(n, dt = .033, dr = true) { for (let i = 0; i < n; i++) { G.T = (G.T || 10) + dt; update(dt, G.T); } if (dr) { refresh = 0; update(0, G.T); draw(dt, G.T); } }, show, tagTick: d => tags(riders, true, d), info: () => renderer.info.render };
 document.fonts && document.fonts.load('40px Jua', '가').catch(() => {});
 (async () => { // 섬과 공룡을 하나씩 빚는 동안 진행 막대를 보여 준다
-  const root = new THREE.Group(); scene.add(root);
-  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...NAMES.map(n => () => prepare(n)), ...W.warm, () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { eggs = W.makeEggs(root); crater = ground(...W.VOLC); }, () => herds(), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); })];
-  for (let i = 0; i < jobs.length; i++) { jobs[i](); $('load').firstElementChild.style.transform = `scaleX(${(i + 1) / jobs.length})`; if (i % 3 === 0) await new Promise(r => setTimeout(r)); }
+  growAll();
+  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); })];
+  for (let i = 0; i < jobs.length; i++) { const t0 = performance.now(); await jobs[i](); if (Q.has("prof")) (window.PROF ||= []).push([String(jobs[i]).slice(6, 30), Math.round(performance.now() - t0)]); $('load').firstElementChild.style.transform = `scaleX(${(i + 1) / jobs.length})`; if (i % 3 === 0) await new Promise(r => setTimeout(r)); }
   title(); $('load').remove(); ready = true; requestAnimationFrame(loop);
 })();
