@@ -1,4 +1,4 @@
-// 소리는 전부 여기서 합성한다 (음원 파일 없음)
+// 음악과 효과음은 여기서 합성하고, 공룡 울음은 snd 폴더의 녹음을 쓴다
 let ac, out, wet, music, windG, noiseBuf, koVoice, nextBeat = 0, beat = 0, playing = false, mood = 0;
 export function unlock() {
   if (ac) { ac.resume(); return; }
@@ -60,10 +60,16 @@ export function tick() {
 export const wind = v => { if (windG) windG.gain.setTargetAtTime(v, ac.currentTime, .3); };
 
 // ---------- 공룡 울음: 진짜 동물 녹음을 늦추고 겹쳐 만든 소리
-const VO = {}, SETS = { rex: 3, trike: 3, long: 3, horn: 3, raptor: 3, chirp: 3, ptero: 3, sea: 3, mosa: 2, me: 2 }; let lastCry = 0;
+const VO = {}, SETS = { king: 3, rex: 3, trike: 3, long: 3, horn: 3, raptor: 3, chirp: 3, ptero: 3, sea: 3, mosa: 2, me: 2 }; let lastCry = 0, hush = 0;
 async function voices() { const v = (document.querySelector('script[src*="tv.js"]').src.split('?')[1] || ''); for (const k in SETS) for (let i = 1; i <= SETS[k]; i++) fetch(`snd/${k}${i}.mp3${v ? '?' + v : ''}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(b => (VO[k] ||= []).push(b)).catch(() => {}); }
 export function cry(k, v = 1, rate = 1) {
-  if (!ac || v < .03) return false; const t = ac.currentTime; if (!VO[k]) { if (k === 'rex') sfx.roar(1); return false; } if (t - lastCry < .6 && v < .9) return true; lastCry = t;
+  if (!ac || v < .03) return false; const t = ac.currentTime; if (!VO[k]) { if (k === 'rex') sfx.roar(1); return false; } if ((t < hush || t - lastCry < .6) && v < .9) return true; lastCry = t;
   const s = ac.createBufferSource(), g = ac.createGain(), L = VO[k]; s.buffer = L[Math.floor(Math.random() * L.length)]; s.playbackRate.value = rate * (.94 + Math.random() * .12); g.gain.value = v; s.connect(g).connect(out); s.start(); music.gain.setTargetAtTime(.3, t, .05); music.gain.setTargetAtTime(.5, t + s.buffer.duration, .4); return true;
+}
+// 티라노가 울면 음악과 다른 공룡이 숨을 죽인다
+export const talking = () => !!window.speechSynthesis && speechSynthesis.speaking;
+export function king(v = 1, rate = 1) {
+  if (!ac || !VO.king) return false; const t = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(), L = VO.king; king.n = ((king.n ?? -1) + 1) % L.length; s.buffer = L[king.n]; s.playbackRate.value = rate; g.gain.value = v; s.connect(g).connect(out); s.start(); const d = s.buffer.duration / rate; hush = t + d * .75;
+  music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(.05, t, .12); music.gain.setTargetAtTime(.5, t + d * .8, .9); return true;
 }
 let soft = 0; export function muffle(v) { if (!ac || v === soft) return; soft = v; wet.frequency.setTargetAtTime(v ? 1100 : 20000, ac.currentTime, .15); }

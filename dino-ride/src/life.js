@@ -14,7 +14,7 @@ export const INFO = {
   파라사우롤로푸스: { m: 9.5, at: 'land', food: 'leaf', cry: 'horn', pit: 0.88, say: ['머리에 긴 볏이 있어요. 뿌우!', '친구들과 떼를 지어 다녀요.'] },
   마이아사우라: { m: 9, at: 'land', food: 'leaf', cry: 'horn', pit: 1.25, say: ['아기를 돌보는 엄마 공룡이에요.', '둥지에 알을 낳아요.'] },
   안킬로사우루스: { m: 7.5, at: 'land', food: 'leaf', cry: 'trike', pit: 1.22, say: ['꼬리 방망이를 휙휙 휘둘러요.', '몸이 갑옷처럼 단단해요.'] },
-  티라노사우루스: { m: 12, at: 'land', food: 'meat', cry: 'rex', pit: 0.95, say: ['이빨이 커다래요. 무는 힘이 아주 세요!', '몸은 큰데 팔은 짧아요.'] },
+  티라노사우루스: { m: 12, at: 'land', food: 'meat', cry: 'rex', pit: 0.95, say: ['폭군 도마뱀이라는 뜻이에요. 공룡의 왕이에요!', '이빨이 커다래요. 무는 힘이 아주 세요!', '몸은 큰데 팔은 짧아요.'] },
   벨로키랍토르: { m: 2, x: 1.6, at: 'land', food: 'meat', cry: 'raptor', pit: 1, say: ['깃털이 난 작은 사냥꾼이에요.', '발에 갈고리 발톱이 있어요.'] },
   콤프소그나투스: { m: 1.1, x: 2, at: 'land', food: 'meat', cry: 'chirp', pit: 1.45, say: ['닭처럼 조그마한 공룡이에요.', '작지만 빨라요. 쪼르르!'] },
   갈리미무스: { m: 6, x: 1.1, at: 'land', food: 'leaf', cry: 'chirp', pit: 0.9, say: ['타조처럼 아주 빨리 달려요!', '이빨이 없고 부리가 있어요.'] },
@@ -29,7 +29,7 @@ export const INFO = {
   아르켈론: { m: 4.5, x: 1.3, at: 'sea', food: 'fish', cry: 'sea', pit: 0.62, say: ['자동차만큼 큰 바다거북이에요.', '넓은 지느러미로 천천히 헤엄쳐요.'] },
 };
 export const packs = [], dinos = []; let scene, T0 = 0;
-export const hooks = { cry() {}, splash() {}, thud() {} };
+export const hooks = { cry() {}, splash() {}, thud() {}, king() {}, dare: () => false, chase() {}, safe() {} };
 const MU = 1.8, scaleOf = n => INFO[n].m * MU * (INFO[n].x || 1) / lengthOf(n);
 // 무리 하나. mode: graze 풀 뜯기, run 달리기, hunt 사냥꾼, stalk 티라노, tall 높은 잎, butt 박치기, nest 둥지, wade 물가, swim, leap, fly
 function pack(name, n, x, z, r, sp, mode, o = {}) {
@@ -69,12 +69,26 @@ const O = { ph: 0, k: 0, eat: 0, roar: 0, swing: 0, dip: 0, look: 0 };
 export function live(dt, T, riders) {
   T0 = T;
   for (const P of packs) {
-    P.near = 1e9; P.who = null; for (const r of riders) if (r.on) { const d = Math.hypot(P.x - r.p.x, P.z - r.p.z, (P.y ?? 10) - r.p.y); if (d < P.near) { P.near = d; P.who = r; } } if (P.nests) for (const g of P.nests) g.visible = P.near < 260;
-    P.t -= dt; P.fear = Math.max(0, P.fear - dt); if (P.t <= 0) { P.go = P.go ? 0 : 1; P.t = P.mode === 'run' ? (P.go ? R(16, 30) : R(3, 5)) : P.mode === 'hunt' ? (P.go ? R(6, 11) : R(2, 4)) : P.mode === 'tiny' ? (P.go ? R(1.5, 4) : R(1, 2.5)) : P.mode === 'tall' ? (P.go ? R(5, 8) : R(14, 20)) : P.mode === 'stalk' ? (P.go ? R(9, 14) : R(4, 5)) : P.go ? R(7, 12) : R(7, 12); if (!P.go && P.mode === 'stalk' && P.near < 330) { P.m[0].roar = 2.2; hooks.cry(P, P.m[0], 1); } }
+    P.near = 1e9; P.who = null; for (const r of riders) if (r.on) { const d = Math.hypot(P.x - r.p.x, P.z - r.p.z, (P.y ?? 10) - r.p.y); if (d < P.near) { P.near = d; P.who = r; } } if (P.mode === 'stalk') chase(P, dt, riders); if (P.nests) for (const g of P.nests) g.visible = P.near < 260;
+    P.t -= dt; P.fear = Math.max(0, P.fear - dt); if (P.t <= 0) { P.go = P.go ? 0 : 1; P.t = P.mode === 'run' ? (P.go ? R(16, 30) : R(3, 5)) : P.mode === 'hunt' ? (P.go ? R(6, 11) : R(2, 4)) : P.mode === 'tiny' ? (P.go ? R(1.5, 4) : R(1, 2.5)) : P.mode === 'tall' ? (P.go ? R(5, 8) : R(14, 20)) : P.mode === 'stalk' ? (P.go ? R(12, 18) : R(6.5, 8)) : P.go ? R(7, 12) : R(7, 12); if (!P.go && P.mode === 'stalk' && P.near < 330) { hooks.king(P); } }
     const roam = P.go || P.fear > 0 || /swim|leap|fly|wade/.test(P.mode) ? 1 : 0; P.v = lerp(P.v, roam * (P.fear > 0 && !/swim|leap|fly/.test(P.mode) ? 1.7 : 1), 1 - Math.exp(-dt * 2)); P.a += P.dir * P.sp * P.v / P.r * dt;
     if (P.near > 640) { for (const d of P.m) d.g.visible = false; continue; } for (const d of P.m) step(P, d, dt, T, riders);
   }
   schools(dt, T, riders);
+}
+// 티라노: 가까이 온 아이를 쫓아간다. 언제나 아이보다 조금 느리고 닿지는 않는다. 물, 비탈, 숲은 돌아간다
+const CH = { near: 95, high: 75, time: 15, rate: .86, gap: 24 };
+function open(x, z) { const g = ground(x, z); return g > 1.2 && W.canopyAt(x, z) < 2 && Math.abs(ground(x + 5, z) - ground(x - 5, z)) < 7 && Math.abs(ground(x, z + 5) - ground(x, z - 5)) < 7; }
+function walk(h, tx, tz, v, dt) { const w = Math.atan2(tx - h.x, tz - h.z); let best = null; for (const o of [0, .35, -.35, .7, -.7, 1.1, -1.1, 1.6, -1.6]) { const a = w + o + (o ? (h.o || 0) * .01 : 0), s = Math.sin(a), c = Math.cos(a); if (open(h.x + s * 7, h.z + c * 7) && open(h.x + s * 15, h.z + c * 15)) { best = a; break; } } if (best === null) { h.v = lerp(h.v, 0, Math.min(1, dt * 4)); return false; } h.yaw += clamp(Math.atan2(Math.sin(best - h.yaw), Math.cos(best - h.yaw)), -dt * 2.6, dt * 2.6); h.v = lerp(h.v, v * Math.max(.25, Math.cos(best - h.yaw)), 1 - Math.exp(-dt * 2.5)); const nx = h.x + Math.sin(h.yaw) * h.v * dt, nz = h.z + Math.cos(h.yaw) * h.v * dt; if (open(nx, nz) || !open(h.x, h.z)) { h.x = nx; h.z = nz; } else h.v *= .8; return true; }
+function chase(P, dt, riders) {
+  const d = P.m[0], q = d.g.position; P.rest = (P.rest ?? 0) - dt;
+  if (!P.hunt) { if (P.rest > 0 || P.near > 260 || !(q.x || q.z)) return; for (const r of riders) { if (!r.on || r.sub || r.idle > 12 || Math.hypot(q.x - r.p.x, q.z - r.p.z) > CH.near || r.p.y - q.y > CH.high || !hooks.dare(P)) continue; P.hunt = { r, x: q.x, z: q.z, yaw: (d.yaw ?? 0) + Math.PI, v: 0, t: 0, far: 0, stuck: 0 }; r.prey = P; hooks.chase(P, r, 0); break; } return; }
+  const h = P.hunt, r = h.r; h.t += dt; const dx = r.p.x - h.x, dz = r.p.z - h.z, D = Math.hypot(dx, dz); P.near = Math.min(P.near, Math.hypot(D, r.p.y - q.y));
+  if (!h.back) { const run = Math.hypot(r.vel.x, r.vel.z);
+    if (h.t < 1.6) { h.v = 0; const w = Math.atan2(dx, dz); h.yaw += Math.atan2(Math.sin(w - h.yaw), Math.cos(w - h.yaw)) * Math.min(1, dt * 4); }
+    else { const ok = walk(h, r.p.x, r.p.z, D < CH.gap ? 0 : Math.min(25, run * CH.rate) * ss(CH.gap, CH.gap + 14, D), dt); h.stuck = ok ? 0 : h.stuck + dt; if (!h.said && h.t > 3.4) { h.said = 1; hooks.chase(P, r, 1); } if (D < 42 && d.roar <= 0 && Math.random() < dt * .8) d.roar = .9; }
+    if (h.t > CH.time || D > 165 || h.stuck > 1.2 || r.sub || !r.on || r.p.y - q.y > CH.high + 30 || r.idle > 14 || !hooks.dare(P, 1)) { h.back = 1; h.t = 0; r.prey = null; P.rest = 22; hooks.safe(P, r, D); } return; }
+  const a = P.a - P.dir * d.back / P.r, R0 = P.r + d.side, X = P.x + Math.cos(a) * R0, Z = P.z + Math.sin(a) * R0; walk(h, X, Z, 9, dt); if (Math.hypot(X - h.x, Z - h.z) < 4 || (h.t > 6 && P.near > 330) || h.t > 60 && !d.g.visible) P.hunt = null;
 }
 function step(P, d, dt, T, riders) {
   const g = d.g, p = g.position, M = P.mode, air = M === 'fly', wet = M === 'swim' || M === 'leap'; let x, z, y, yaw, sp = P.sp * P.v, pitch = 0, roll = 0, still = 0; const hip = g.userData.hip * d.k;
@@ -82,26 +96,29 @@ function step(P, d, dt, T, riders) {
   else if (M === 'nest' && !d.kid) { const a = d.i * 1.57 + .8; x = P.x + Math.cos(a) * 15; z = P.z + Math.sin(a) * 15; yaw = Math.atan2(Math.cos(a), Math.sin(a)); sp = 0; still = 1; }
   else if (M === 'nest') { d.a = (d.a ?? d.seed) + dt * (.28 + d.seed * .02) * (P.go || P.fear > 0 ? 1 : .15); const r = 4 + (d.i % 3) * 3.2; x = P.x + Math.cos(d.a) * r; z = P.z + Math.sin(d.a) * r; yaw = -d.a + Math.PI; sp = r * .35; }
   else { const r = P.r + d.side + (M === 'tiny' ? Math.sin(T * 1.3 + d.seed * 5) * 2.4 : 0), a = P.a - P.dir * (d.back + (M === 'tiny' ? Math.sin(T * 1.7 + d.seed * 3) * 2 : 0)) / P.r; x = P.x + Math.cos(a) * r; z = P.z + Math.sin(a) * r; yaw = -a + (P.dir > 0 ? Math.PI : 0); }
+  const h = !d.i && P.hunt; if (h) { x = h.x; z = h.z; yaw = h.yaw + Math.PI; sp = h.v; }
   const gy = ground(x, z);
   if (air) { y = P.y + Math.sin(T * .4 + P.a) * 6 + Math.sin(T * .7 + d.seed) * 1.6; roll = P.dir * .2; }
   else if (M === 'leap') { const w = T * 1.05 + d.back * .09 + d.seed * .1, s = Math.sin(w), dp = P.y - 2, top = 7 + d.seed * .35; y = s > 0 ? lerp(dp, top, s) : dp + s * 3; y = Math.max(y, gy + 4); pitch = Math.cos(w) * (s > 0 ? .75 : .2); const u = y > 0 ? 1 : 0; if (d.up >= 0 && u !== d.up && P.near < 260) hooks.splash(x, z, 1); d.up = u; }
   else if (M === 'swim') { y = Math.min(-3, Math.max(P.y + Math.sin(T * .3 + d.seed) * 3.5 + (d.i % 3) * 2.2, gy + 4 + d.len * .12)); pitch = Math.cos(T * .3 + d.seed) * .08; roll = P.dir * .12; }
   else { y = gy - .1; if (M === 'wade') { const f = -hip * .95; if (gy < f) { y = f; d.float = 1; } else d.float = 0; d.dip = lerp(d.dip || 0, Math.sin(T * .35 + d.seed) > .82 && gy < 1 ? .32 : 0, 1 - Math.exp(-dt * 3)); } const L = Math.max(2, d.len * .3), s = Math.sin(yaw), c = Math.cos(yaw); if (!d.float) pitch = clamp((ground(x - s * L, z - c * L) - ground(x + s * L, z + c * L)) / (2 * L), -.45, .45); }
   // 눈에 띄는 만큼만 그린다
-  let ds = 1e9, seen = 0; const vis = clamp(150 + d.len * 9, 160, 520) * (air ? 1.35 : 1); for (const r of riders) if (r.on) { const dx = x - r.p.x, dy = y - r.p.y, dz = z - r.p.z, q = Math.hypot(dx, dy, dz); ds = Math.min(ds, q); if (q < vis && (q < d.len + 25 || -dx * Math.sin(r.yaw) - dz * Math.cos(r.yaw) > q * .42 - d.len) && (!wet || y > -4 || r.p.y < 6)) seen = 1; }
+  let ds = 1e9, seen = 0; const vis = clamp(150 + d.len * 9, 160, 520) * (air ? 1.35 : 1); for (const r of riders) if (r.on) { const dx = x - r.p.x, dy = y - r.p.y, dz = z - r.p.z, q = Math.hypot(dx, dy, dz); ds = Math.min(ds, q); if (q < vis && (q < d.len + 25 || (h && !h.back) || -dx * Math.sin(r.yaw) - dz * Math.cos(r.yaw) > q * .42 - d.len) && (!wet || y > -4 || r.p.y < 6)) seen = 1; }
   d.ds = ds; g.visible = !!seen; p.set(x, y, z); if (d.roar > 0) d.roar -= dt; if (d.swing > 0) d.swing -= dt; if (!seen) return;
   if (d.yaw === undefined) d.yaw = yaw; d.yaw += Math.atan2(Math.sin(yaw - d.yaw), Math.cos(yaw - d.yaw)) * Math.min(1, dt * 5 || 1); d.pi = lerp(d.pi ?? pitch, pitch, Math.min(1, dt * 6)); g.rotation.set(d.pi, d.yaw, roll);
   if (g.userData.lod) g.userData.lod(ds > 45 + d.len * 1.7); if (ds > 300 && !air && Math.random() < .5) return;
   if (air) { g.userData.anim(T + d.seed); d.top.set(x, y + 2.4 * d.k, z); return; }
   const roar = d.roar > 0 ? Math.sin(Math.min(1, d.roar) * Math.PI * .5) : 0;
   if (wet) { d.ph += dt * (g.userData.meta.turtle ? 1.6 : g.userData.meta.fish ? 7 : 2.2) * (1 + (P.fear > 0 ? .8 : 0)); O.ph = d.ph; O.roar = roar; g.userData.anim(T + d.seed, O); d.top.set(x, y + d.len * .13, z); return; }
-  d.v = lerp(d.v, sp, 1 - Math.exp(-dt * 4)); d.ph += dt * 3.4 * d.v / Math.max(.6, hip) * (d.kid ? .8 : 1); if (d.float) d.ph += dt * 2;
+  d.v = lerp(d.v, sp, 1 - Math.exp(-dt * 4)); d.ph += dt * 3.4 * d.v / Math.max(.6, hip) * (d.kid ? .8 : h && d.v > 10 ? .75 : 1); if (d.float) d.ph += dt * 2;
+  if (P.mode === 'stalk' && !d.kid && d.v > 1) { const n = Math.floor(d.ph / Math.PI); if (n !== d.stp) { d.stp = n; hooks.thud(P, d, h && !h.back ? 1.25 : .55); } }
   const rest = d.v < .6 && M !== 'butt'; d.eat = lerp(d.eat, rest && roar === 0 && INFO[P.name].food !== 'meat' && M !== 'wade' ? .5 + .5 * Math.sin(T * .5 + d.seed * 2) : 0, 1 - Math.exp(-dt * 1.6));
   d.next -= dt; if (d.next < 0) { d.next = R(6, 14); if (/안킬로|디플로|스테고/.test(P.name)) d.swing = 2.4; }
   O.ph = d.ph; O.k = d.float ? .35 : clamp(d.v / 2.5, 0, 1) * (d.v > 10 ? 1.55 : 1); O.eat = d.eat; O.roar = roar; O.swing = d.swing > 0 ? Math.sin(Math.min(1, d.swing / 2.4) * Math.PI) : 0; O.dip = d.dip || 0; O.look = M === 'hunt' && !P.go ? Math.sin(T * 2 + d.seed) * .6 : 0;
   g.userData.anim(T + d.seed, O); O.swing = O.dip = O.look = O.eat = 0; d.top.set(x, y + (d.H ||= new THREE.Box3().setFromObject(g).max.y - y) + 1.2, z);
 }
 // 내가 크아앙 하면 둘레 공룡이 놀라 달리거나 대답한다
+export function scatter(K, far) { for (const P of packs) if (P !== K && Math.hypot(P.x - K.x, P.z - K.z) < far) P.fear = 6; }
 export function shout(p) { let best = null; for (const P of packs) { if (P.near > 190) continue; P.fear = 3.5; for (const d of P.m) if (d.g.visible && !/run|tiny/.test(P.mode)) d.roar = R(.9, 1.6); if (!best || P.near < best.near) best = P; } return best; }
 
 // ---------- 알록달록 물고기 떼

@@ -6,11 +6,11 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { U, TEX } from './gfx.js';
 import { makeMount, growAll, grown, NAMES } from './beast.js';
-import { INFO, packs, dinos, hooks, claim, settle, live as herd, shout } from './life.js';
+import { INFO, packs, dinos, hooks, claim, settle, live as herd, shout, scatter } from './life.js';
 import * as H from './hangul.js';
 import { tags, portrait } from './tags.js';
 import * as W from './world.js';
-import { unlock, sfx, say, setMusic, tick, wind, cry, muffle } from './audio.js';
+import { unlock, sfx, say, setMusic, tick, wind, cry, muffle, king, talking } from './audio.js';
 import { channel, rtcAnswerer } from './net.js';
 
 const { lerp, clamp, ss, LOOK, ground } = W;
@@ -130,19 +130,30 @@ function start() {
 const met = {}; let nameT = -9;
 function meet(P) { // 이름과 특징을 말하고, 아이와 나란히 선 크기 카드를 잠깐 보여 준다
   const I = INFO[P.name], n = met[P.name] = (met[P.name] || 0) + 1; for (const q of packs) if (q.name === P.name) q.said = clock; nameT = 6.5;
+  if (P.name === KING) { bow = { P, t: 4.6 }; }
   $('nameT').textContent = P.name; $('nameT').style.fontSize = P.name.length > 8 ? 'calc(var(--u)*2.6)' : ''; $('name').dataset.at = I.at; $('pic').replaceChildren(portrait(P.name)); $('name').className = 'on'; say(`${P.name}! ${I.say[(n - 1) % I.say.length]}`, 2);
 }
-let clock = 0;
+let clock = 0, bow = null, kingT = -99; const KING = '티라노사우루스';
+// 왕의 울음: 소리가 멀리까지 가고, 땅이 울리고, 둘레 공룡들이 놀란다
+function quake(v) { for (const r of riders) if (r.on) r.quake = Math.max(r.quake || 0, v); for (const p of live()) p.rtc.send({ k: 'buzz' }); }
+function kingRoar(P, force) {
+  const v = 1 - W.ss(60, 380, P.near), d = P.m.find(d => !d.kid); if (phase !== 'ride' || v < .04 || !d) return; if (!force && (clock - kingT < 16 || bow || talking())) { d.roar = 1.4; cry('rex', .3 * v, .9); return; }
+  if (!king(v * (H.study.on ? .45 : 1) * (riders.every(r => !r.on || r.sub) ? .5 : 1))) return; kingT = clock; setTimeout(() => { d.roar = 3.6; scatter(P, 210); for (const r of riders) if (r.on) r.quake = Math.max(r.quake || 0, 1 - W.ss(30, 230, r.p.distanceTo(d.g.position))); if (P.near < 170) { for (const q of live()) q.rtc.send({ k: 'buzz' }); const g = d.g.position; burst(g.x, g.y + 1, g.z, 34, ['#e8d9b4', '#cdbb92'], 16, 5, 6, null, { dust: 1, a: .5, life: 1.6 }); } }, 1050);
+}
 function greet(dt) {
-  if (phase !== 'ride') return; const st = H.study.on; for (const P of packs) { if (P.near > 150) continue;
-    P.cry -= dt; if (P.cry < 0) { P.cry = 8 + Math.random() * 12; const d = P.m.find(d => d.g.visible && !d.kid); if (d && nameT < 2) { d.roar = Math.max(d.roar, 1.1); hooks.cry(P, d); } }
+  if (phase !== 'ride') { bow = null; return; } if (bow && (bow.t -= dt) < 0 && (!talking() || bow.t < -5)) { const P = bow.P; bow = null; kingRoar(P, 1); } const st = H.study.on; for (const P of packs) { if (P.near > 150) continue;
+    P.cry -= dt; if (P.cry < 0) { P.cry = 8 + Math.random() * 12; const d = P.m.find(d => d.g.visible && !d.kid); if (d && nameT < 2) { if (P.name === KING) kingRoar(P); else { d.roar = Math.max(d.roar, 1.1); hooks.cry(P, d); } } }
     if (st || nameT > -2.5 || clock - P.said < 75) continue; const r = P.who, f = fwd(r); let ok = 0; for (const d of P.m) { if (!d.g.visible || d.ds > 72 + d.len * 1.8) continue; const p = d.g.position, k = (p.x - r.p.x) * f.x + (p.y - r.p.y) * f.y + (p.z - r.p.z) * f.z; if (k > d.ds * .62 && (p.y > -2.5) !== (r.sub > 0)) ok = 1; } if (ok) { meet(P); break; }
   }
 }
 const near = P => 1 - W.ss(20, 190, P.near);
-hooks.cry = (P, d, big) => { if (phase === 'ride') cry(INFO[P.name].cry, near(P) * (big ? 1 : .55) * (H.study.on ? .4 : 1), INFO[P.name].pit * (d.kid ? 1.5 : 1)); };
+hooks.king = P => kingRoar(P);
+hooks.dare = (P, on) => phase === 'ride' && !H.study.on && (on || (!bow && nameT < 3.5 && met[P.name] > 0));
+hooks.chase = (P, r, n) => { if (n) say(['티라노가 쫓아와요! 빨리 날아요!', '쿵쿵쿵! 티라노가 따라와요!'][P.tag = 1 - (P.tag ?? 1)], 3); else if (clock - kingT > 6) kingRoar(P, 1); };
+hooks.safe = (P, r, D) => { if (phase === 'ride' && !H.study.on && r.on) say(['휴, 티라노보다 빨랐어요!', '우리가 이겼어요! 티라노가 돌아가요.'][P.tag ?? 0], 2); };
+hooks.cry = (P, d, big) => { if (P.name === KING && big && !d.kid) return kingRoar(P, 1); if (phase === 'ride') cry(INFO[P.name].cry, near(P) * (big ? 1 : .55) * (H.study.on ? .4 : 1), INFO[P.name].pit * (d.kid ? 1.5 : 1)); };
 hooks.splash = (x, z, v) => { burst(x, .4, z, 14, ['#e8f6f7', '#ffffff'], 4, 9, 3); if (phase === 'ride') { let d = 1e9; for (const r of riders) if (r.on) d = Math.min(d, Math.hypot(x - r.p.x, z - r.p.z)); if (d < 130) sfx.splash(.35 * (1 - d / 130)); } };
-hooks.thud = (P, d) => { if (phase === 'ride') sfx.thud(near(P) * .7); burst(d.g.position.x, d.g.position.y + 4, d.g.position.z, 8, ['#e8d9b4'], 3, 3, 3, null, { dust: 1, a: .5 }); };
+hooks.thud = (P, d, k = 1) => { if (P.near > 190) return; if (phase === 'ride') sfx.thud(near(P) * .7 * k); if (k > 1) for (const r of riders) if (r.prey === P) r.quake = Math.max(r.quake || 0, .3 * (1 - W.ss(25, 110, P.near))); burst(d.g.position.x, d.g.position.y + 4, d.g.position.z, 8, ['#e8d9b4'], 3, 3, 3, null, { dust: 1, a: .5 }); };
 
 const keys = {}; addEventListener('keydown', e => { if (/^(Arrow|Space)/.test(e.code) && phase !== 'title' && phase !== 'lobby') e.preventDefault(); if (e.repeat) return; keys[e.code] = 1; if (phase === 'ride') { if (e.code === 'Space') riders[0].want = 1; if (e.code === 'KeyF') riders[1].want = 1; } if (e.code === 'Escape' && phase !== 'title') title(); });
 addEventListener('keyup', e => keys[e.code] = 0);
@@ -179,7 +190,7 @@ function fly(r, dt) {
   { const e = p.y + 4.15; if (Math.abs(e) < 2.2 && floorAt(p.x, p.z) < -9) p.y += (Math.abs(r.pitch) > .06 ? Math.sign(r.pitch) : r.sub ? -1 : 1) * dt * 7; }
   p.y = clamp(p.y, W.DEEP, W.CEIL); { const s = p.y < -4.15 ? 1 : 0; if (s !== r.sub) { r.sub = s; if (phase !== 'title') sfx.splash(.8); burst(p.x + sx * 8, .5, p.z + sz * 8, 60, ['#e8f6f7', '#ffffff', '#bfeef2'], 9, 14, 5, r.vel.clone().multiplyScalar(.6)); if (s && phase === 'ride' && r.idle < 90 && !(clock - (been.sub ?? -999) < 90)) { if (!H.study.on) say(been.sub === undefined ? '첨벙! 바닷속 세상이에요!' : '첨벙!', 2); been.sub = clock; nameT = Math.min(nameT, -3); } } }
   if (r.sub && Math.random() < dt * 14) burst(p.x + sx * 6 + (Math.random() - .5) * 9, p.y - 1 + Math.random() * 4, p.z + sz * 6 + (Math.random() - .5) * 9, 1, ['#d8fbff'], .7, 2, 2.2, null, { rise: 1, a: .75, life: 2.6 });
-  if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); const P = shout(p); if (P) setTimeout(() => { const d = P.m.find(d => d.g.visible); if (d) hooks.cry(P, d, 1); }, 750); } } r.roar = Math.max(0, r.roar - dt * 1.3);
+  if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); const P = shout(p); if (P) setTimeout(() => { const d = P.m.find(d => d.g.visible); if (d) hooks.cry(P, d, 1); }, 750); } } r.roar = Math.max(0, r.roar - dt * 1.3); r.quake = Math.max(0, (r.quake || 0) - dt * .4);
   const c = W.inCloud(p); if (c > .12 && r.cloud <= .12 && phase === 'ride') sfx.puff(); r.cloud = c;
   if (c > .1 && Math.random() < dt * 26) { const f = fwd(r); burst(p.x + f.x * 30 + (Math.random() - .5) * 26, p.y + f.y * 30 + (Math.random() - .3) * 16, p.z + f.z * 30 + (Math.random() - .5) * 26, 1, ['#ffffff'], 1, 1, 6, null, { dust: 1, a: .8, life: 1.5 }); }
   if (p.y < 13 && p.y > -1 && ground(p.x, p.z) < 0 && Math.random() < dt * 40) burst(p.x + (Math.random() - .5) * 5, .4, p.z, 3, ['#e8f6f7', '#ffffff'], 3, 6, 1.6, r.vel.clone().multiplyScalar(.5)); // 물 위를 스치면 물보라
@@ -196,7 +207,7 @@ function update(dt, T) {
   if (a && Math.random() < dt * 20) for (const [x, z] of W.MISTS) if (Math.hypot(x - a.p.x, z - a.p.z) < 320) burst(x + (Math.random() - .5) * 16, 1, z + (Math.random() - .5) * 10, 1, ['#f2fafa'], 5, 5, 7, null, { dust: 1, a: .7, life: 2 });
   if (a && Math.hypot(W.VOLC[0] - a.p.x, W.VOLC[1] - a.p.z) < 480 && Math.random() < dt * 16) burst(W.VOLC[0], crater + 6, W.VOLC[1], 3, ['#ffb04a', '#ff7a1f'], 13, 40, 7, null, { glow: 5, life: 2.6 });
   fxStep(dt); tick();
-  const eyes = riders.filter(r => r.on).map(r => ({ x: r.p.x, y: r.p.y, z: r.p.z, fx: -Math.sin(r.yaw), fz: -Math.cos(r.yaw) })); if (refresh-- <= 0) { refresh = 6; W.refill(eyes); W.lod(eyes); }
+  const eyes = riders.filter(r => r.on).map(r => ({ x: r.p.x, y: r.p.y, z: r.p.z, fx: -Math.sin(r.yaw), fz: -Math.cos(r.yaw) })); for (const r of riders) if (r.on && r.rear > 0) eyes.push({ x: r.p.x, y: r.p.y, z: r.p.z, fx: Math.sin(r.yaw), fz: Math.cos(r.yaw) }); if (refresh-- <= 0) { refresh = 6; W.refill(eyes); W.lod(eyes); }
 }
 let lookM = 0, crater = 150;
 
@@ -214,6 +225,13 @@ function shafts(cam) { const S = 34, X = Math.round(cam.position.x / S), Z = Mat
 let drawT = 0;
 function draw(dt, T) { drawT = T; const two = riders.filter(r => r.on).length > 1; grade.uniforms.two.value = two ? 1 : 0; bloom.strength = .26; comp.render(dt); tags(riders, phase === 'ride' && !H.study.on, dt); }
 const E = new THREE.Euler(0, 0, 0, 'YXZ'), TG = V3(0, 0, 0);
+// 쫓길 때만 뜨는 뒷거울
+const back = new THREE.PerspectiveCamera(46, 1.6, .5, 1500);
+function mirror(r, n, two, target, W2, H2) {
+  const P = r.prey, d = P && P.m[0], f = fwd(r), q = d && d.g.position, hind = P && P.hunt && P.hunt.t > 1.6 && (q.x - r.p.x) * f.x + (q.z - r.p.z) * f.z < 8 && !r.sub && r.cloud < .3; r.rear = hind ? 1 : 0; const el = $('rear' + r.i); el.className = hind ? 'rear on' : 'rear'; if (!hind) return;
+  const b = el.getBoundingClientRect(), k = W2 / innerWidth, e = b.width * .035, x = (b.left + e) * k, w = (b.width - 2 * e) * k, h = (b.height - 2 * e) * k, y = H2 - (b.bottom - e) * k; target.scissorTest = true; target.viewport.set(x, y, w, h); target.scissor.copy(target.viewport);
+  r.rig.visible = false; const T = V3(q.x, q.y + d.len * .3, q.z); const D = T.distanceTo(r.p), v = V3(r.p.x - T.x, 0, r.p.z - T.z).normalize(); back.position.copy(T).addScaledVector(v, Math.min(D, 19 + Math.max(0, D - 24) * .1)); back.position.y = Math.max(ground(back.position.x, back.position.z) + 5, T.y + 1.5); back.aspect = w / h; back.fov = 34; back.lookAt(T); back.updateProjectionMatrix(); back.updateMatrixWorld(); sky.position.copy(back.position); renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(target); renderer.render(scene, back); r.rig.visible = true;
+}
 function drawViews(target) {
   const T = drawT, on = riders.filter(r => r.on), W2 = target.width, H2 = target.height, two = on.length > 1;
   for (const r of riders) { r.rig.visible = r.on; if (!r.on) continue; const bob = Math.sin(T * 3.2) * .22; r.rig.position.copy(r.p); r.rig.position.y += bob; r.rig.quaternion.setFromEuler(E.set(r.pitch, r.yaw, -r.steer * .5 - (r.turn || 0) * .1)); r.mount.userData.anim(T, r.steer, r.roar, 0); r.rig.updateMatrixWorld(true); }
@@ -223,14 +241,14 @@ function drawViews(target) {
     hemi.color.copy(L.hor); hemi.groundColor.copy(L.gnd); hemi.intensity = sub ? 2.5 : 1.15; sun.color.copy(L.sun); sun.intensity = L.si; scene.environment = ENV[0]; scene.environmentIntensity = L.env;
     scene.fog.color.copy(L.hor).lerp(L.top, .12).lerp(WHITE, c); scene.fog.near = lerp(500, 2, c); scene.fog.far = lerp(2700, 75, Math.pow(c, .35)); if (sub) { scene.fog.color.copy(SEA.fogC); scene.fog.near = -1; scene.fog.far = 1; }
     cam.aspect = (two ? W2 / 2 : W2) / H2; cam.fov = cam.aspect < 1.1 ? 80 : 68 + (r.boost > 0 ? 5 : 0); cam.updateProjectionMatrix();
-    cam.position.set(0, 4.15, .45).applyQuaternion(r.rig.quaternion).add(r.rig.position); cam.quaternion.setFromEuler(E.set(r.pitch * .92 - .15 + r.roar * .03, r.yaw - r.steer * .05, -r.steer * .3)); cam.updateMatrixWorld();
+    cam.position.set(0, 4.15, .45).applyQuaternion(r.rig.quaternion).add(r.rig.position); cam.quaternion.setFromEuler(E.set(r.pitch * .92 - .15 + r.roar * .03 + (r.quake || 0) * .009 * Math.sin(T * 47 + r.i), r.yaw - r.steer * .05, -r.steer * .3 + (r.quake || 0) * .007 * Math.sin(T * 39))); cam.updateMatrixWorld();
     if (sub) shafts(cam); sky.position.copy(cam.position); U.uSunV.value.copy(SUN).transformDirection(cam.matrixWorldInverse);
     // 높이 날수록 그림자 범위를 넓힌다
     const g = floorAt(r.p.x, r.p.z), h = Math.round(clamp(48 + (r.p.y - g) * 1.05, 55, 240) / 16) * 16, q = h * 2 / 2048 * 8, sc = sun.shadow.camera; TG.set(r.p.x - Math.sin(r.yaw) * h * .72, 0, r.p.z - Math.cos(r.yaw) * h * .72); TG.y = lerp(floorAt(TG.x, TG.z), r.p.y, .25); TG.set(Math.round(TG.x / q) * q, Math.round(TG.y / q) * q, Math.round(TG.z / q) * q);
     sc.left = sc.bottom = -h; sc.right = sc.top = h; sc.updateProjectionMatrix(); sun.shadow.normalBias = h * .0016; sun.target.position.copy(TG); sun.position.copy(TG).addScaledVector(LIGHT, 520); sun.target.updateMatrixWorld();
     if (two || frames % 3 === 0) W.sortClouds(cam.position);
     renderer.shadowMap.needsUpdate = true; target.scissorTest = two; target.viewport.set(two ? n * W2 / 2 : 0, 0, two ? W2 / 2 : W2, H2); target.scissor.copy(target.viewport);
-    renderer.setRenderTarget(target); renderer.autoClear = true; renderer.render(scene, cam);
+    renderer.setRenderTarget(target); renderer.autoClear = true; renderer.render(scene, cam); mirror(r, n, two, target, W2, H2);
   });
   target.scissorTest = false; target.viewport.set(0, 0, W2, H2);
 }
@@ -242,11 +260,11 @@ function loop(t) {
   if (!document.hidden && raw < .5) { slowN = slowN * .97 + (raw > .024 ? 1 : 0) * .03; if (slowN > .6 && ratio > .55) { ratio *= .85; resize(); slowN = 0; } }
 }
 const wake = async () => { try { await navigator.wakeLock.request('screen'); } catch {} }; document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake()); wake();
-if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; }, riders, phones, dinos, packs, met, H, enter, get phase() { return phase; }, set phase(v) { phase = v; }, get frames() { return frames; }, get ratio() { return ratio; }, code, start, title, live, connect, W, step(n, dt = .033, dr = true) { for (let i = 0; i < n; i++) { G.T = (G.T || 10) + dt; update(dt, G.T); } if (dr) { refresh = 0; update(0, G.T); draw(dt, G.T); } }, show, tagTick: d => tags(riders, true, d), info: () => renderer.info.render };
+if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; }, riders, phones, dinos, packs, met, H, enter, kingRoar, get kingT() { return kingT; }, get bow() { return bow; }, get phase() { return phase; }, set phase(v) { phase = v; }, get frames() { return frames; }, get ratio() { return ratio; }, code, start, title, live, connect, W, step(n, dt = .033, dr = true) { for (let i = 0; i < n; i++) { G.T = (G.T || 10) + dt; update(dt, G.T); } if (dr) { refresh = 0; update(0, G.T); draw(dt, G.T); } }, show, tagTick: d => tags(riders, true, d), info: () => renderer.info.render };
 document.fonts && document.fonts.load('40px Jua', '가').catch(() => {});
 (async () => { // 섬과 공룡을 하나씩 빚는 동안 진행 막대를 보여 준다
   growAll();
-  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), () => H.setup(scene, burst, i => { const p = live().find(p => p.slot === i); if (p) p.rtc.send({ k: 'buzz' }); }), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); })];
+  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), () => H.setup(scene, burst, quake, i => { const p = live().find(p => p.slot === i); if (p) p.rtc.send({ k: 'buzz' }); }), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); })];
   for (let i = 0; i < jobs.length; i++) { const t0 = performance.now(); await jobs[i](); if (Q.has("prof")) (window.PROF ||= []).push([String(jobs[i]).slice(6, 30), Math.round(performance.now() - t0)]); $('load').firstElementChild.style.transform = `scaleX(${(i + 1) / jobs.length})`; if (i % 3 === 0) await new Promise(r => setTimeout(r)); }
   title(); $('load').remove(); ready = true; requestAnimationFrame(loop);
 })();

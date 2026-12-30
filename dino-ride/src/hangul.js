@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { makeDino, lengthOf } from './beast.js';
 import { ground, canopyAt, clamp, ss, CEIL } from './world.js';
-import { sfx, say, cry } from './audio.js';
+import { sfx, say, cry, king } from './audio.js';
 import { INFO } from './life.js';
 const JA = ['기역', '쌍기역', '니은', '디귿', '쌍디귿', '리을', '미음', '비읍', '쌍비읍', '시옷', '쌍시옷', '이응', '지읒', '쌍지읒', '치읓', '키읔', '티읕', '피읖', '히읗'], JM = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const first = w => Math.floor((w.charCodeAt(0) - 0xac00) / 588), bat = w => (w.charCodeAt(w.length - 1) - 0xac00) % 28 > 0;
@@ -18,8 +18,8 @@ const sprite = () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ tra
 const halo = () => { const s = new THREE.Mesh(new THREE.TorusGeometry(9.5, .32, 10, 48), new THREE.MeshBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: .85, fog: false })); s.renderOrder = 11; s.visible = false; return s; };
 export const study = { on: false, level: [1, 0] };
 const S = [0, 1].map(i => ({ i, w: null, n: 0, at: 0, L: [], miss: 0, wait: 0, ask: 0, show: 0, order: [], g: new THREE.Group(), box: document.getElementById('word' + i) }));
-let scene, burst, buzz;
-export function setup(sc, b, z) { scene = sc; burst = b; buzz = z; for (const s of S) { for (let k = 0; k < 3; k++) { const e = sprite(); s.g.add(e); s.L.push({ e, t: '', p: new THREE.Vector3(), a: 0, on: 0, bye: 0 }); } s.ring = halo(); s.pic = sprite(); s.g.add(s.ring, s.pic); s.g.visible = false; scene.add(s.g); } }
+let scene, burst, buzz, quake;
+export function setup(sc, b, q, z) { scene = sc; burst = b; quake = q; buzz = z; for (const s of S) { for (let k = 0; k < 3; k++) { const e = sprite(); s.g.add(e); s.L.push({ e, t: '', p: new THREE.Vector3(), a: 0, on: 0, bye: 0 }); } s.ring = halo(); s.pic = sprite(); s.g.add(s.ring, s.pic); s.g.visible = false; scene.add(s.g); } }
 export function begin() { for (const s of S) { s.order = []; s.w = null; s.show = 0; s.wait = 1.2; for (const l of s.L) l.on = 0; if (s.dino) { s.g.remove(s.dino); s.dino = null; } s.pic.visible = s.ring.visible = false; s.box.className = 'word'; } }
 export function end() { study.on = false; for (const s of S) { s.g.visible = false; s.box.className = 'word'; } }
 function next(s) { if (!s.order.length) s.order = [...(study.level[s.i] ? HARD : EASY)]; s.w = s.order.shift(); s.n = 0; s.miss = 0; s.box.innerHTML = [...s.w[0]].map(c => `<b>${c}</b>`).join(''); s.box.className = 'word on'; mark(s); }
@@ -51,14 +51,15 @@ function hit(s, r, l, c) {
   if (s.n < w.length) { say(c, 3); s.wait = .9; return; }
   s.show = 6.4; s.ring.visible = false; s.box.className = 'word on full'; const f = first(w), dino = INFO[s.w[1]]; setTimeout(sfx.fanfare, 350);
   say(`${c}! ${w}! ` + (study.level[s.i] ? `${w}${bat(w) ? '은' : '는'} ${JA[f]}${f === 5 ? '로' : '으로'} 시작해요!` : dino ? '크아앙!' : `${w}!`), 3);
-  if (dino) { s.dino = makeDino(s.w[1]); const L = lengthOf(s.w[1]); s.dk = Math.min(20 / L, 26 / L); s.dino.rotation.order = 'YXZ'; s.g.add(s.dino); setTimeout(() => cry(dino.cry, .8, dino.pit), 2600); } else { s.pic.material.map = plate(s.w[1], 0, 1); s.pic.material.needsUpdate = true; }
+  if (dino) { s.dino = makeDino(s.w[1]); const L = lengthOf(s.w[1]); s.dk = Math.min(20 / L, 26 / L); s.dino.rotation.order = 'YXZ'; s.g.add(s.dino); s.king = s.w[1] === '티라노사우루스'; if (s.king) s.show = 9; s.cried = 0; } else { s.pic.material.map = plate(s.w[1], 0, 1); s.pic.material.needsUpdate = true; }
   if (study.level[s.i]) { const e = document.createElement('i'); e.textContent = JM[f]; s.box.prepend(e); }
 }
 const V = new THREE.Vector3(), O = { ph: 0, k: .5, roar: 0 };
 function party(s, r, dt, T) { // 모은 친구가 앞에 나타나 인사한다
-  s.show -= dt; const u = Math.min(1, (6.4 - s.show) * 1.8) * Math.min(1, s.show * 2), t = 6.4 - s.show; for (const l of s.L) { if (l.bye > 0) { l.bye -= dt; l.e.material.opacity = Math.max(0, l.bye / .35); } l.e.visible = l.bye > 0; }
+  s.show -= dt; const u = Math.min(1, ((s.dino && s.king ? 9 : 6.4) - s.show) * 1.8) * Math.min(1, s.show * 2), t = (s.dino && s.king ? 9 : 6.4) - s.show; for (const l of s.L) { if (l.bye > 0) { l.bye -= dt; l.e.material.opacity = Math.max(0, l.bye / .35); } l.e.visible = l.bye > 0; }
   V.set(0, s.dino ? -2.5 : 3, -34).applyEuler(new THREE.Euler(r.pitch * .92 - .1, r.yaw, 0, 'YXZ')).add(r.p); V.y += 4;
-  if (s.dino) { s.dino.position.copy(V); s.dino.scale.setScalar(Math.max(.01, s.dk * u)); s.dino.rotation.y = r.yaw + 1.9 + Math.sin(t * .9) * .5; O.ph += dt * 5; O.roar = t > 2.4 && t < 4 ? Math.sin((t - 2.4) / 1.6 * Math.PI) : 0; s.dino.userData.anim(T, O); } else { s.pic.visible = true; s.pic.material.opacity = u; s.pic.position.copy(V); s.pic.position.y += Math.sin(t * 3) * .8; s.pic.scale.setScalar(16 * (.4 + .6 * u)); }
+  if (s.dino && !s.cried && t > (s.king ? 3.2 : 2.6)) { s.cried = 1; const I = INFO[s.w[1]]; if (s.king) { king(1); setTimeout(() => quake(.8), 1050); } else cry(I.cry, .8, I.pit); }
+  if (s.dino) { s.dino.position.copy(V); s.dino.scale.setScalar(Math.max(.01, s.dk * u)); s.dino.rotation.y = r.yaw + 1.9 + Math.sin(t * .9) * .5; O.ph += dt * 5; O.roar = s.king ? ss(4.1, 4.5, t) * ss(7.6, 6.8, t) : t > 2.4 && t < 4 ? Math.sin((t - 2.4) / 1.6 * Math.PI) : 0; s.dino.userData.anim(T, O); } else { s.pic.visible = true; s.pic.material.opacity = u; s.pic.position.copy(V); s.pic.position.y += Math.sin(t * 3) * .8; s.pic.scale.setScalar(16 * (.4 + .6 * u)); }
   if (Math.random() < dt * 9) burst(V.x + (Math.random() - .5) * 26, V.y + Math.random() * 12, V.z + (Math.random() - .5) * 8, 3, ['#ffe680', '#ffffff', '#ff9ac0'], 3, 4, 3, r.vel, { glow: 2.2 });
   if (s.show <= 0) { if (s.dino) { s.g.remove(s.dino); s.dino = null; } s.pic.visible = false; s.w = null; s.wait = 1; s.box.className = 'word'; }
 }
