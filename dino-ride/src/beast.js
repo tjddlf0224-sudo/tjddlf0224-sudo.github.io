@@ -104,7 +104,7 @@ const SP = {
 const MOUTH = { 트리케라톱스: [1.5, -4.05, 1.63, -2.75, .6], 브라키오사우루스: [10.5, -6.7, 10.64, -5.35, .5], 스테고사우루스: [1.415, -3.85, 1.51, -2.95, .35], 파라사우롤로푸스: [3.65, -4.2, 3.76, -2.95, .45], 안킬로사우루스: [1.02, -3.3, 1.14, -2.35, .7], 티라노사우루스: [5.17, -5.2, 5.33, -2.95, .75], 플레시오사우루스: [3.745, -4.7, 3.82, -3.5, .35] };
 const cache = {};
 function species(name) {
-  if (cache[name]) return cache[name]; const s = SP[name](); { const [a, c, d, e, h] = MOUTH[name], r = s.res * 1.05; s.prims.push({ a: [0, a, c], b: [0, d, e], ra: r * 1.15, rb: r * .8, w: h / r, k: .02, cut: true, bone: 'head' }); } s.bones = [['body', null, [0, 0, 0]], ...s.bones]; s.geo = surface(s.prims, s.res, s.paint, s.bones); s.rigid = {};
+  if (cache[name]) return cache[name]; const s = SP[name](); { const [a, c, d, e, h] = MOUTH[name], r = s.res * 1.05; s.prims.push({ a: [0, a, c], b: [0, d, e], ra: r * 1.15, rb: r * .8, w: h / r, k: .02, cut: true, bone: 'head' }); } s.bones = [['body', null, [0, 0, 0]], ...s.bones]; s.geo = surface(s.prims, s.res, s.paint, s.bones); s.low = surface(s.prims, s.res * 2.3, s.paint, s.bones); s.rigid = {};
   for (const [b, g] of s.ex) (s.rigid[b] ||= []).push(g.index ? g.toNonIndexed() : g); for (const b in s.rigid) s.rigid[b] = mergeGeometries(s.rigid[b]); s.eyeG = eye(s.eye[4]); return cache[name] = s;
 }
 export const NAMES = [...Object.keys(SP), '프테라노돈'];
@@ -112,7 +112,7 @@ export const prepare = n => n === '프테라노돈' ? ptero() : species(n);
 export function makeDino(name) {
   if (name === '프테라노돈') return makePtero(); const s = species(name), g = new THREE.Group(), B = {}, list = [];
   for (const [n, p, q] of s.bones) { const b = new THREE.Bone(), o = p ? s.bones.find(e => e[0] === p)[2] : [0, 0, 0]; b.position.set(q[0] - o[0], q[1] - o[1], q[2] - o[2]); B[n] = b; list.push(b); if (p) B[p].add(b); }
-  const m = new THREE.SkinnedMesh(s.geo, name === '파라사우롤로푸스' || name === '스테고사우루스' ? SKIN : SKIN); m.add(B.body); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(list)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m);
+  const m = new THREE.SkinnedMesh(s.geo, name === '파라사우롤로푸스' || name === '스테고사우루스' ? SKIN : SKIN); m.add(B.body); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(list)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; g.add(m); g.userData.lod = f => { const q = f ? s.low : s.geo; if (m.geometry !== q) m.geometry = q; m.castShadow = !f; };
   const at = n => s.bones.find(e => e[0] === n)[2];
   for (const b in s.rigid) { const q = at(b), r = new THREE.Mesh(s.rigid[b], HORN); r.position.set(-q[0], -q[1], -q[2]); r.castShadow = true; B[b].add(r); }
   { const [b, x, y, z] = s.eye, q = at(b); for (const d of [1, -1]) { const e = new THREE.Mesh(s.eyeG, EYE); e.position.set(x * d - q[0], y - q[1], z - q[2]); e.rotation.y = d > 0 ? .28 : Math.PI - .28; B[b].add(e); } }
@@ -167,7 +167,7 @@ export function makeMount(kind, sleeveC) {
   const SL = mat('CLOTH'); SL.color.set(sleeveC); for (const d of [1, -1]) { const q = new THREE.Group(); q.add(M(h.hand, LEATHER), M(h.sleeve, SL)); q.scale.set(d * 1.35, 1.35, 1.35); q.position.set(.47 * d, .005, .01); q.rotation.set(.12, -.2 * d, 0); bar.add(q); }
   g.add(bar);
   const sad = tint(new THREE.SphereGeometry(1, 40, 24), '#6e3b1f', (x, y) => .6 + .5 * y).toNonIndexed(); sad.scale(.93, .62, 1.05); sad.translate(0, 1.55, .42); g.add(M(sad, LEATHER));
-  let wl, wr; if (fly) { wl = wing(-1); wr = wing(1); for (const [w, d] of [[wl, -1], [wr, 1]]) { w.g.position.set(.62 * d, 1.62, -1.0); w.g.scale.set(1.3, 1, 1.35); g.add(w.g); } }
+  let wl, wr; if (fly) { wl = wing(-1); wr = wing(1); for (const [w, d] of [[wl, -1], [wr, 1]]) { w.g.position.set(.62 * d, 1.3, -1.15); w.g.scale.set(1.25, .9, 1.05); g.add(w.g); } }
   g.userData.anim = (t, steer, roar, gait) => {
     neck.rotation.y = -steer * .2; neck.rotation.z = -steer * .1; neck.rotation.x = fly ? Math.sin(t * 2.4) * .03 + roar * .12 : Math.sin(gait * 2) * .03 + roar * .16;
     bar.rotation.z = -steer * .5; bar.rotation.y = -steer * .22; if (fly) { const w = t * (3.2 + roar * 5); wl.flap(w); wr.flap(w); }

@@ -57,3 +57,4 @@ export function tick() {
     beat++; nextBeat += st;
   }
 }
+export const wind = v => { if (windG) windG.gain.setTargetAtTime(v, ac.currentTime, .3); };

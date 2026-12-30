@@ -5,19 +5,21 @@ const id = sessionStorage.dinoId || (sessionStorage.dinoId = Array.from(crypto.g
 let net, rtc, slot = -1, phase = 'lobby', mode = 'drive', on = false, eggs = 0, kind = 'run';
 // ---------- 기울기: 화면 평면 안에서 중력 방향이 돌아간 각도 = 핸들 각도
 // 중력 부호가 기기마다 달라도 각도 '차이'는 같으므로 가운데 맞추기만 하면 된다.
-let gx = 0, gy = 0, seen = 0, base = null, ang = 0, touchAng = null, steer = 0, roar = 0, n = 0;
+let gz = 0, tilt = 0, tilt0 = null, lift = 0, hold = 0, gx = 0, gy = 0, seen = 0, base = null, ang = 0, touchAng = null, steer = 0, roar = 0, n = 0;
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function onMotion(e) {
   const a = e.accelerationIncludingGravity; if (!a || a.x == null || a.y == null) return;
-  const k = seen ? .35 : 1; gx += (a.x - gx) * k; gy += (a.y - gy) * k; seen = performance.now();
+  const k = seen ? .35 : 1; gx += (a.x - gx) * k; gy += (a.y - gy) * k; gz += ((a.z || 0) - gz) * k; seen = performance.now();
+  // 앞머리를 들면 올라가고 숙이면 내려간다. 세운 정도(0=세움, 1.57=눕힘)의 변화로 잰다
+  tilt = Math.atan2(IOS ? -gz : gz, Math.hypot(gx, gy)); if (tilt0 === null) tilt0 = tilt;
   if (Math.hypot(gx, gy) < 2.2) return; // 바닥에 눕혀 놓으면 마지막 값 유지
   const t = Math.atan2(gy, gx); if (base === null) base = snap(t);
   ang = wrap(t - base);
 }
 // 가로로 들었을 때의 똑바른 자세(좌우 두 방향) 중 가까운 쪽을 가운데로
 const snap = t => Math.abs(wrap(t)) < Math.PI / 2 ? 0 : Math.PI;
-const center = () => { if (seen && Math.hypot(gx, gy) > 2.2) { const t = Math.atan2(gy, gx), s = snap(t); base = Math.abs(wrap(t - s)) < .6 ? t : s; ang = 0; } touchAng = null; };
+const center = () => { if (seen) tilt0 = tilt; if (seen && Math.hypot(gx, gy) > 2.2) { const t = Math.atan2(gy, gx), s = snap(t); base = Math.abs(wrap(t - s)) < .6 ? t : s; ang = 0; } touchAng = null; };
 async function begin() {
   $('start').disabled = true;
   try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) { const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') $('msg').textContent = '기울기를 못 쓰면 핸들을 손가락으로 돌려 주세요'; } } catch {}
@@ -52,17 +54,18 @@ function setPhase(m) {
   status(p === 'ride' ? '' : p === 'title' ? 'TV에서 핸드폰 핸들을 골라 주세요' : '');
 }
 // 보내기: 직통이면 초당 60번, 아니면 12번(값이 바뀔 때)
-let sentV = 9, sentT = 0;
+let sentU = 9, sentV = 9, sentT = 0;
 function frame() {
   requestAnimationFrame(frame); if (!on) return; const t = performance.now(), a = touchAng ?? ang;
   const dead = .05, lim = .7; let v = Math.sign(a) * Math.max(0, Math.min(1, (Math.abs(a) - dead) / (lim - dead))); steer = v;
+  const e = (tilt0 ?? 0) - tilt; let u = hold || (seen ? Math.sign(e) * Math.max(0, Math.min(1, (Math.abs(e) - .09) / .42)) : 0); lift = u; if (tilt0 !== null && !hold && Math.abs(e) < .3) tilt0 -= e * .0012;
   // 바퀴 그림은 화면에서 수평을 유지해 실제 핸들처럼 보인다
-  $('wheel').style.transform = `rotate(${(touchAng ?? 0) * 57.3}deg)`; $('needle').style.transform = `translateX(${v * 100}%)`;
+  $('wheel').style.transform = `rotate(${(touchAng ?? 0) * 57.3}deg)`; $('needle').style.transform = `translate(${v * 38}px,${-u * 38}px)`;
   if (slot < 0) { if (net && net.ready && t - helloAt > 1500) hello(); return; }
   if (t - lastTv > 9000 && t - helloAt > 3000) { status('TV를 찾고 있어요'); hello(); }
-  const m = { k: 's', id, v: +v.toFixed(3), n: ++n, r: roar ? 1 : 0 };
+  const m = { k: 's', id, v: +v.toFixed(3), u: +u.toFixed(3), n: ++n, r: roar ? 1 : 0 };
   if (rtc.open) { if (t - sentT > 15) { rtc.send(m); sentT = t; roar = 0; } if (t - (frame.ka || 0) > 2500) { frame.ka = t; net.send(m); } }
-  else if ((t - sentT > 80 && (Math.abs(v - sentV) > .015 || roar)) || t - sentT > 1000) { net.send(m); sentT = t; sentV = v; roar = 0; }
+  else if ((t - sentT > 80 && (Math.abs(v - sentV) > .015 || Math.abs(u - sentU) > .03 || roar)) || t - sentT > 1000) { net.send(m); sentT = t; sentV = v; sentU = u; roar = 0; }
 }
 requestAnimationFrame(frame);
 // 화면 회전이 잠겨 있어도 가로로 보이게
@@ -72,6 +75,7 @@ addEventListener('resize', layout); setInterval(() => { if (on && phase !== 'rid
 $('start').onclick = begin;
 $('roar').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); roar = 1; buzz(40); $('roar').classList.add('hit'); setTimeout(() => $('roar').classList.remove('hit'), 180); });
 $('center').onclick = center;
+for (const [b, s] of [['up', 1], ['down', -1]]) { const e = $(b); e.addEventListener('pointerdown', q => { q.preventDefault(); e.setPointerCapture(q.pointerId); hold = s; e.classList.add('hit'); }); for (const k of ['pointerup', 'pointercancel']) e.addEventListener(k, () => { hold = 0; e.classList.remove('hit'); }); }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { center(); const m = { k: 'go', id, kind: b.dataset.go }; net.send(m); });
 let grab = null; const at = e => { const r = $('wheel').parentNode.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2); };
 $('ring').addEventListener('pointerdown', e => { grab = { a: at(e), b: touchAng ?? 0 }; $('ring').setPointerCapture(e.pointerId); });
@@ -79,4 +83,4 @@ $('ring').addEventListener('pointermove', e => { if (!grab) return; const d = wr
 for (const k of ['pointerup', 'pointercancel']) $('ring').addEventListener(k, () => { grab = null; touchAng = seen ? null : 0; });
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false }); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
 if (code.length !== 5) { $('start').hidden = true; $('hint').textContent = 'TV 화면의 QR을 비춰 주세요'; }
-window.H = { get steer() { return steer; }, get rtc() { return rtc && rtc.open; }, get slot() { return slot; } };
+window.H = { get lift() { return lift; }, get steer() { return steer; }, get rtc() { return rtc && rtc.open; }, get slot() { return slot; } };
