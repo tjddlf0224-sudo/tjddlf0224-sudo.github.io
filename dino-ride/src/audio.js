@@ -35,11 +35,11 @@ export const sfx = {
 let pri = 0;
 // p: 1 수 세기, 2 공룡 소개, 3 질문과 대답. 높은 쪽이 낮은 쪽을 끊는다.
 export function say(text, p = 1) {
-  if (!ac || !window.speechSynthesis) return;
-  if (speechSynthesis.speaking || speechSynthesis.pending) { if (p < pri) return; speechSynthesis.cancel(); }
+  if (!ac || !window.speechSynthesis) return true;
+  if (speechSynthesis.speaking || speechSynthesis.pending) { if (p < pri) return false; speechSynthesis.cancel(); }
   const u = new SpeechSynthesisUtterance(text); if (koVoice) u.voice = koVoice; u.lang = 'ko-KR'; u.rate = p === 1 ? 1.15 : .92; u.pitch = 1.15; pri = p;
   music.gain.setTargetAtTime(.22, ac.currentTime, .08); u.onend = () => { if (pri === p) pri = 0; music.gain.setTargetAtTime(.5, ac.currentTime, .3); };
-  speechSynthesis.speak(u); say.last = u;
+  speechSynthesis.speak(u); say.last = u; return true;
 }
 export function setMusic(on, m = 0) { playing = on; mood = m; if (ac && on && nextBeat < ac.currentTime) nextBeat = ac.currentTime + .1; if (windG) windG.gain.setTargetAtTime(on ? .05 : 0, ac.currentTime, .6); }
 // 8마디 모험 행진곡

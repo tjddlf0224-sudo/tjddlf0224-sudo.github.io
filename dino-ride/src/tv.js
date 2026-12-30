@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { U, TEX } from './gfx.js';
 import { makeMount, growAll, grown, NAMES } from './beast.js';
 import { INFO, packs, dinos, hooks, claim, settle, live as herd, shout } from './life.js';
+import * as H from './hangul.js';
 import { tags, portrait } from './tags.js';
 import * as W from './world.js';
 import { unlock, sfx, say, setMusic, tick, wind, cry, muffle } from './audio.js';
@@ -109,16 +110,19 @@ setInterval(() => { if (!net) return; const l = live(); for (const p of phones.v
 // ---------- 메뉴
 const show = id => { for (const e of document.querySelectorAll('.screen')) e.classList.toggle('on', e.id === id); document.body.dataset.phase = phase; document.activeElement && document.activeElement.blur(); };
 function full() { const e = document.documentElement; if (!document.fullscreenElement && e.requestFullscreen && !Q.has('nofs')) e.requestFullscreen().catch(() => {}); }
-$('bDrive').onclick = () => { unlock(); full(); connect(); phase = 'lobby'; show('lobby'); lobby(); };
+const enter = st => { H.study.on = st; $('lobby').classList.toggle('study', st); levels(); unlock(); full(); connect(); phase = 'lobby'; show('lobby'); lobby(); };
+const levels = () => document.querySelectorAll('.lv button').forEach(b => b.classList.toggle('pick', H.study.level[+b.dataset.s] === +b.dataset.v));
+$('bDrive').onclick = () => enter(false); $('bStudy').onclick = () => enter(true);
+for (const b of document.querySelectorAll('.lv button')) b.onclick = () => { H.study.level[+b.dataset.s] = +b.dataset.v; levels(); };
 $('bGo').onclick = () => { unlock(); start(); };
 $('bBack').onclick = () => title();
 function lobby() { const l = live(); [0, 1].forEach(i => { const p = l.find(q => q.slot === i); $('seat' + i).classList.toggle('in', !!p); $('seat' + i).querySelector('b').textContent = p ? '준비됐어요' : i ? '두 번째 핸드폰' : '첫 번째 핸드폰'; }); $('bGo').textContent = l.length ? '출발!' : '키보드로 해 보기'; if (phase === 'ride' && l.some(p => p.slot === 1) && !riders[1].on) join(riders[1]); }
 function place(r, x, y, z, yaw) { r.p.set(x, y, z); Object.assign(r, { yaw, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 24, idle: 0, wp: 0, sub: 0 }); }
 function join(r) { const o = riders[1 - r.i]; place(r, o.p.x + Math.cos(o.yaw) * 16, o.p.y + 4, o.p.z - Math.sin(o.yaw) * 16, o.yaw); r.on = true; $('hud').classList.toggle('two', riders[0].on && riders[1].on); refresh = 0; }
-function title() { phase = 'title'; setMusic(false); riders[1].on = false; riders[0].on = true; place(riders[0], 20, 62, 330, 0); riders[0].idle = 99; refresh = 0; show('title'); tell({ k: 'st', phase, mode, kind }); }
+function title() { H.end(); phase = 'title'; setMusic(false); riders[1].on = false; riders[0].on = true; place(riders[0], 20, 62, 330, 0); riders[0].idle = 99; refresh = 0; show('title'); tell({ k: 'st', phase, mode, kind }); }
 function start() {
   const l = live(); riders[0].on = !l.length || l.some(p => p.slot === 0); riders[1].on = l.some(p => p.slot === 1);
-  const two = riders[0].on && riders[1].on; riders.forEach(r => place(r, two ? (r.i ? 11 : -11) : 0, 48, 300, 0)); for (const P of packs) P.said = -999; for (const k in met) delete met[k]; for (const k in been) delete been[k];
+  const two = riders[0].on && riders[1].on; riders.forEach(r => place(r, two ? (r.i ? 11 : -11) : 0, 48, 300, 0)); for (const P of packs) P.said = -999; for (const k in met) delete met[k]; H.begin(); for (const k in been) delete been[k];
   phase = 'count'; startAt = now(); lastN = 9; show('hud'); $('hud').classList.toggle('two', two); $('name').className = ''; refresh = 0; setMusic(true, 0); tell({ k: 'st', phase: 'ride', mode, kind });
 }
 
@@ -130,13 +134,13 @@ function meet(P) { // 이름과 특징을 말하고, 아이와 나란히 선 크
 }
 let clock = 0;
 function greet(dt) {
-  if (phase !== 'ride') return; for (const P of packs) { if (P.near > 150) continue;
+  if (phase !== 'ride') return; const st = H.study.on; for (const P of packs) { if (P.near > 150) continue;
     P.cry -= dt; if (P.cry < 0) { P.cry = 8 + Math.random() * 12; const d = P.m.find(d => d.g.visible && !d.kid); if (d && nameT < 2) { d.roar = Math.max(d.roar, 1.1); hooks.cry(P, d); } }
-    if (nameT > -2.5 || clock - P.said < 75) continue; const r = P.who, f = fwd(r); let ok = 0; for (const d of P.m) { if (!d.g.visible || d.ds > 72 + d.len * 1.8) continue; const p = d.g.position, k = (p.x - r.p.x) * f.x + (p.y - r.p.y) * f.y + (p.z - r.p.z) * f.z; if (k > d.ds * .62 && (p.y > -2.5) !== (r.sub > 0)) ok = 1; } if (ok) { meet(P); break; }
+    if (st || nameT > -2.5 || clock - P.said < 75) continue; const r = P.who, f = fwd(r); let ok = 0; for (const d of P.m) { if (!d.g.visible || d.ds > 72 + d.len * 1.8) continue; const p = d.g.position, k = (p.x - r.p.x) * f.x + (p.y - r.p.y) * f.y + (p.z - r.p.z) * f.z; if (k > d.ds * .62 && (p.y > -2.5) !== (r.sub > 0)) ok = 1; } if (ok) { meet(P); break; }
   }
 }
 const near = P => 1 - W.ss(20, 190, P.near);
-hooks.cry = (P, d, big) => { if (phase === 'ride') cry(INFO[P.name].cry, near(P) * (big ? 1 : .55), d.kid ? 1.6 : 1); };
+hooks.cry = (P, d, big) => { if (phase === 'ride') cry(INFO[P.name].cry, near(P) * (big ? 1 : .55) * (H.study.on ? .4 : 1), INFO[P.name].pit * (d.kid ? 1.5 : 1)); };
 hooks.splash = (x, z, v) => { burst(x, .4, z, 14, ['#e8f6f7', '#ffffff'], 4, 9, 3); if (phase === 'ride') { let d = 1e9; for (const r of riders) if (r.on) d = Math.min(d, Math.hypot(x - r.p.x, z - r.p.z)); if (d < 130) sfx.splash(.35 * (1 - d / 130)); } };
 hooks.thud = (P, d) => { if (phase === 'ride') sfx.thud(near(P) * .7); burst(d.g.position.x, d.g.position.y + 4, d.g.position.z, 8, ['#e8d9b4'], 3, 3, 3, null, { dust: 1, a: .5 }); };
 
@@ -166,28 +170,28 @@ function fly(r, dt) {
   r.steer = lerp(r.steer, st, 1 - Math.exp(-dt * 6)); r.climb = lerp(r.climb, up, 1 - Math.exp(-dt * 4)); r.turn = lerp(r.turn || 0, r.steer * .8 + help, 1 - Math.exp(-dt * 5)); r.yaw -= r.turn * dt;
   let tp = r.climb * (r.climb > 0 ? .62 : .55); if (rise) tp = Math.max(tp, rise * .8); r.wood = lerp(r.wood || 0, W.canopyAt(p.x + sx * 24, p.z + sz * 24), 1 - Math.exp(-dt * 2.2)); const flo = Math.max(floorAt(p.x, p.z), floorAt(p.x + sx * 22, p.z + sz * 22) - 6) + 8 + r.wood; if (p.y < flo && r.wood > 1) tp = Math.max(tp, clamp((flo - p.y) / 14, 0, .5)); if (p.y < flo + 14 && tp < 0) tp *= clamp((p.y - flo) / 14, 0, 1); if (p.y > W.CEIL - 30 && tp > 0) tp *= clamp((W.CEIL - p.y) / 30, 0, 1);
   r.pitch = lerp(r.pitch, tp, 1 - Math.exp(-dt * 2.6)); r.boost = Math.max(0, r.boost - dt);
-  const v = phase === 'count' ? 10 : (27 - Math.sin(r.pitch) * 9 + (r.boost > 0 ? 17 : 0)) * slow * (r.sub ? .74 : 1) * (phase === 'title' ? .8 : 1); r.speed = lerp(r.speed, v, 1 - Math.exp(-dt * 1.8));
+  const v = phase === 'count' ? 10 : (27 - Math.sin(r.pitch) * 9 + (r.boost > 0 ? 17 : 0)) * slow * (r.sub ? .74 : 1) * (H.study.on ? .72 : 1) * (phase === 'title' ? .8 : 1); r.speed = lerp(r.speed, v, 1 - Math.exp(-dt * 1.8));
   r.vel.copy(fwd(r)).multiplyScalar(r.speed); p.addScaledVector(r.vel, dt);
   // 땅과 벽: 부딪히지 않고 미끄러진다
   for (let i = 0; i < 4; i++) { const g = floorAt(p.x, p.z) + 6; if (p.y >= g) break; const gx = (ground(p.x + 4, p.z) - ground(p.x - 4, p.z)) / 8, gz = (ground(p.x, p.z + 4) - ground(p.x, p.z - 4)) / 8, l = Math.hypot(gx, gz); if (l > 1.1 && g - p.y > 1.5) { p.x -= gx / l * .8; p.z -= gz / l * .8; } else { p.y = lerp(p.y, g, 1 - Math.exp(-dt * 9)); if (g - p.y > 5) p.y = g - 5; break; } }
   for (const o of W.ISLES) { const dx = p.x - o.x, dy = (p.y - o.y + o.r * .42) * 1.5, dz = p.z - o.z, d = Math.hypot(dx, dy, dz), R = o.r * 1.08; if (d < R) { p.addScaledVector(V3(dx, dy, dz), (R - d) / d * Math.min(1, dt * 8)); } }
   // 물낯에 어중간하게 걸치지 않도록 위나 아래로 밀어 준다
   { const e = p.y + 4.15; if (Math.abs(e) < 2.2 && floorAt(p.x, p.z) < -9) p.y += (Math.abs(r.pitch) > .06 ? Math.sign(r.pitch) : r.sub ? -1 : 1) * dt * 7; }
-  p.y = clamp(p.y, W.DEEP, W.CEIL); { const s = p.y < -4.15 ? 1 : 0; if (s !== r.sub) { r.sub = s; if (phase !== 'title') sfx.splash(.8); burst(p.x + sx * 8, .5, p.z + sz * 8, 60, ['#e8f6f7', '#ffffff', '#bfeef2'], 9, 14, 5, r.vel.clone().multiplyScalar(.6)); if (s && phase === 'ride' && r.idle < 90 && !(clock - (been.sub ?? -999) < 90)) { say(been.sub === undefined ? '첨벙! 바닷속 세상이에요!' : '첨벙!', 2); been.sub = clock; nameT = Math.min(nameT, -3); } } }
+  p.y = clamp(p.y, W.DEEP, W.CEIL); { const s = p.y < -4.15 ? 1 : 0; if (s !== r.sub) { r.sub = s; if (phase !== 'title') sfx.splash(.8); burst(p.x + sx * 8, .5, p.z + sz * 8, 60, ['#e8f6f7', '#ffffff', '#bfeef2'], 9, 14, 5, r.vel.clone().multiplyScalar(.6)); if (s && phase === 'ride' && r.idle < 90 && !(clock - (been.sub ?? -999) < 90)) { if (!H.study.on) say(been.sub === undefined ? '첨벙! 바닷속 세상이에요!' : '첨벙!', 2); been.sub = clock; nameT = Math.min(nameT, -3); } } }
   if (r.sub && Math.random() < dt * 14) burst(p.x + sx * 6 + (Math.random() - .5) * 9, p.y - 1 + Math.random() * 4, p.z + sz * 6 + (Math.random() - .5) * 9, 1, ['#d8fbff'], .7, 2, 2.2, null, { rise: 1, a: .75, life: 2.6 });
   if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); const P = shout(p); if (P) setTimeout(() => { const d = P.m.find(d => d.g.visible); if (d) hooks.cry(P, d, 1); }, 750); } } r.roar = Math.max(0, r.roar - dt * 1.3);
   const c = W.inCloud(p); if (c > .12 && r.cloud <= .12 && phase === 'ride') sfx.puff(); r.cloud = c;
   if (c > .1 && Math.random() < dt * 26) { const f = fwd(r); burst(p.x + f.x * 30 + (Math.random() - .5) * 26, p.y + f.y * 30 + (Math.random() - .3) * 16, p.z + f.z * 30 + (Math.random() - .5) * 26, 1, ['#ffffff'], 1, 1, 6, null, { dust: 1, a: .8, life: 1.5 }); }
   if (p.y < 13 && p.y > -1 && ground(p.x, p.z) < 0 && Math.random() < dt * 40) burst(p.x + (Math.random() - .5) * 5, .4, p.z, 3, ['#e8f6f7', '#ffffff'], 3, 6, 1.6, r.vel.clone().multiplyScalar(.5)); // 물 위를 스치면 물보라
   // 처음 가 보는 곳은 말로 알려 준다
-  if (phase === 'ride') { const b = W.biome(p.x, p.z), z = r.sub ? 'sub' : p.y > 262 ? 'top' : c > .3 ? 'cloud' : b.dr < 45 && p.y < 88 ? 'can' : b.vol > .5 ? 'vol' : b.snow > .5 ? 'snow' : b.lag > .6 ? 'lag' : ''; r.zone = z; if (z && z !== 'sub' && !been[z] && r.idle < 90) { been[z] = 1; say({ top: '우와, 구름 위로 올라왔어요!', cloud: '몽실몽실 구름 속이에요!', can: '협곡 사이로 날아가요!', vol: '뜨거운 화산이에요!', snow: '하얀 눈산이에요!', lag: '폭포가 쏴아 떨어져요!' }[z], 2); } }
+  if (phase === 'ride') { const b = W.biome(p.x, p.z), z = r.sub ? 'sub' : p.y > 262 ? 'top' : c > .3 ? 'cloud' : b.dr < 45 && p.y < 88 ? 'can' : b.vol > .5 ? 'vol' : b.snow > .5 ? 'snow' : b.lag > .6 ? 'lag' : ''; r.zone = z; if (z && z !== 'sub' && !been[z] && r.idle < 90) { been[z] = 1; if (!H.study.on) say({ top: '우와, 구름 위로 올라왔어요!', cloud: '몽실몽실 구름 속이에요!', can: '협곡 사이로 날아가요!', vol: '뜨거운 화산이에요!', snow: '하얀 눈산이에요!', lag: '폭포가 쏴아 떨어져요!' }[z], 2); } }
 }
 function update(dt, T) {
   U.uTime.value = T % 3600; nameT -= dt; clock += dt; if (nameT <= 0 && $('name').className) $('name').className = '';
   if (phase === 'count') { const n = 3 - Math.floor((now() - startAt) / 900); if (n !== lastN) { lastN = n; $('count').textContent = n > 0 ? n : n === 0 ? '출발!' : ''; $('count').classList.remove('pop'); void $('count').offsetWidth; $('count').classList.add('pop'); if (n >= 0) n ? sfx.cue() : (sfx.roar(), riders.forEach(r => r.roar = 1)); } if (n < 0) { phase = 'ride'; $('count').textContent = ''; } }
   for (const r of riders) if (r.on) fly(r, dt);
   const a = riders.find(r => r.on); if (phase === 'ride') { const m = { can: 2, vol: 3, top: 1, cloud: 1, sub: 4 }[a.zone] ?? 0; if (m !== lookM) { lookM = m; setMusic(true, m); } wind(a.sub ? .02 : .03 + a.speed * .0022 + a.cloud * .05); } muffle(riders.every(r => !r.on || r.sub));
-  herd(dt, T, riders); greet(dt);
+  herd(dt, T, riders); greet(dt); if (phase === 'ride') H.step(dt, T, riders);
   smoke.forEach((p, i) => { const u = (i / smoke.length + T * .012) % 1, g = 1 - ss(0, .22, u); p.position.set(W.VOLC[0] + u * u * 230 + Math.sin(i * 2.4) * 16 * u, crater + 12 + u * 260, W.VOLC[1] + Math.cos(i * 1.7) * 14); p.scale.setScalar(52 + u * 190); p.material.color.setRGB(.3 + g * 1.5, .27 + g * .4, .28 + g * .08); p.material.opacity = Math.min(1, u * 9) * (1 - u) * .8; });
   if (a && Math.random() < dt * 20) for (const [x, z] of W.MISTS) if (Math.hypot(x - a.p.x, z - a.p.z) < 320) burst(x + (Math.random() - .5) * 16, 1, z + (Math.random() - .5) * 10, 1, ['#f2fafa'], 5, 5, 7, null, { dust: 1, a: .7, life: 2 });
   if (a && Math.hypot(W.VOLC[0] - a.p.x, W.VOLC[1] - a.p.z) < 480 && Math.random() < dt * 16) burst(W.VOLC[0], crater + 6, W.VOLC[1], 3, ['#ffb04a', '#ff7a1f'], 13, 40, 7, null, { glow: 5, life: 2.6 });
@@ -208,14 +212,14 @@ const SEA = { ...LOOK[2], top: new THREE.Color(.16, .82, .92), hor: new THREE.Co
 const rays = new THREE.Group(); { const g = new THREE.PlaneGeometry(1, 1).translate(0, -.5, 0), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false, uniforms: { uTime: U.uTime }, vertexShader: 'varying vec2 u;varying float s,d;void main(){u=uv;vec4 w=modelMatrix*vec4(position,1.);s=modelMatrix[3].x*.13+modelMatrix[3].z*.17;w.x-=position.y*-16.;vec4 m=viewMatrix*w;d=-m.z;gl_Position=projectionMatrix*m;}', fragmentShader: 'varying vec2 u;varying float s,d;uniform float uTime;void main(){float a=pow(1.-abs(u.x*2.-1.),1.7)*pow(u.y,1.3)*(.55+.45*sin(uTime*.7+s*9.))*smoothstep(3.,22.,d)*exp(-d*.011);gl_FragColor=vec4(vec3(.6,1.,.9)*a*.2,1.);}' }); for (let i = 0; i < 26; i++) { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = 6; rays.add(q); } rays.visible = false; scene.add(rays); }
 function shafts(cam) { const S = 34, X = Math.round(cam.position.x / S), Z = Math.round(cam.position.z / S); let k = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const q = rays.children[k++], a = X + i, b = Z + j, h = Math.sin(a * 127.1 + b * 311.7) * 43758.5, u = h - Math.floor(h); q.position.set(a * S + u * 26, -.2, b * S + (u * 7 % 1) * 26); q.scale.set(5 + u * 9, 48, 1); q.rotation.y = Math.atan2(cam.position.x - q.position.x, cam.position.z - q.position.z); } rays.updateMatrixWorld(true); }
 let drawT = 0;
-function draw(dt, T) { drawT = T; const two = riders.filter(r => r.on).length > 1; grade.uniforms.two.value = two ? 1 : 0; bloom.strength = .26; comp.render(dt); tags(riders, phase === 'ride', dt); }
+function draw(dt, T) { drawT = T; const two = riders.filter(r => r.on).length > 1; grade.uniforms.two.value = two ? 1 : 0; bloom.strength = .26; comp.render(dt); tags(riders, phase === 'ride' && !H.study.on, dt); }
 const E = new THREE.Euler(0, 0, 0, 'YXZ'), TG = V3(0, 0, 0);
 function drawViews(target) {
   const T = drawT, on = riders.filter(r => r.on), W2 = target.width, H2 = target.height, two = on.length > 1;
   for (const r of riders) { r.rig.visible = r.on; if (!r.on) continue; const bob = Math.sin(T * 3.2) * .22; r.rig.position.copy(r.p); r.rig.position.y += bob; r.rig.quaternion.setFromEuler(E.set(r.pitch, r.yaw, -r.steer * .5 - (r.turn || 0) * .1)); r.mount.userData.anim(T, r.steer, r.roar, 0); r.rig.updateMatrixWorld(true); }
   on.forEach((r, n) => {
     const cam = r.cam, sub = r.p.y < -4.15, L = sub ? SEA : lookAt(r), c = r.cloud * r.cloud * (3 - 2 * r.cloud); setSky(L, 0); skyMat.uniforms.white.value = c * .93; U.uSkyT.value.copy(L.top); U.uSkyH.value.copy(L.hor); U.uSunC.value.copy(L.sun);
-    W.under(sub); rays.visible = sub; if (sub) skyMat.uniforms.white.value = 0;
+    W.under(sub); H.view(r); rays.visible = sub; if (sub) skyMat.uniforms.white.value = 0;
     hemi.color.copy(L.hor); hemi.groundColor.copy(L.gnd); hemi.intensity = sub ? 2.5 : 1.15; sun.color.copy(L.sun); sun.intensity = L.si; scene.environment = ENV[0]; scene.environmentIntensity = L.env;
     scene.fog.color.copy(L.hor).lerp(L.top, .12).lerp(WHITE, c); scene.fog.near = lerp(500, 2, c); scene.fog.far = lerp(2700, 75, Math.pow(c, .35)); if (sub) { scene.fog.color.copy(SEA.fogC); scene.fog.near = -1; scene.fog.far = 1; }
     cam.aspect = (two ? W2 / 2 : W2) / H2; cam.fov = cam.aspect < 1.1 ? 80 : 68 + (r.boost > 0 ? 5 : 0); cam.updateProjectionMatrix();
@@ -238,11 +242,11 @@ function loop(t) {
   if (!document.hidden && raw < .5) { slowN = slowN * .97 + (raw > .024 ? 1 : 0) * .03; if (slowN > .6 && ratio > .55) { ratio *= .85; resize(); slowN = 0; } }
 }
 const wake = async () => { try { await navigator.wakeLock.request('screen'); } catch {} }; document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake()); wake();
-if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; }, riders, phones, dinos, packs, met, get phase() { return phase; }, set phase(v) { phase = v; }, get frames() { return frames; }, get ratio() { return ratio; }, code, start, title, live, connect, W, step(n, dt = .033, dr = true) { for (let i = 0; i < n; i++) { G.T = (G.T || 10) + dt; update(dt, G.T); } if (dr) { refresh = 0; update(0, G.T); draw(dt, G.T); } }, show, tagTick: d => tags(riders, true, d), info: () => renderer.info.render };
+if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; }, riders, phones, dinos, packs, met, H, enter, get phase() { return phase; }, set phase(v) { phase = v; }, get frames() { return frames; }, get ratio() { return ratio; }, code, start, title, live, connect, W, step(n, dt = .033, dr = true) { for (let i = 0; i < n; i++) { G.T = (G.T || 10) + dt; update(dt, G.T); } if (dr) { refresh = 0; update(0, G.T); draw(dt, G.T); } }, show, tagTick: d => tags(riders, true, d), info: () => renderer.info.render };
 document.fonts && document.fonts.load('40px Jua', '가').catch(() => {});
 (async () => { // 섬과 공룡을 하나씩 빚는 동안 진행 막대를 보여 준다
   growAll();
-  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); })];
+  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), () => H.setup(scene, burst, i => { const p = live().find(p => p.slot === i); if (p) p.rtc.send({ k: 'buzz' }); }), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); })];
   for (let i = 0; i < jobs.length; i++) { const t0 = performance.now(); await jobs[i](); if (Q.has("prof")) (window.PROF ||= []).push([String(jobs[i]).slice(6, 30), Math.round(performance.now() - t0)]); $('load').firstElementChild.style.transform = `scaleX(${(i + 1) / jobs.length})`; if (i % 3 === 0) await new Promise(r => setTimeout(r)); }
   title(); $('load').remove(); ready = true; requestAnimationFrame(loop);
 })();

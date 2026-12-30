@@ -46,6 +46,7 @@ function onMsg(m) {
   else if (m.k === 'answer' || m.k === 'ice') rtc.signal(m);
   else if (m.k === 'st') setPhase(m);
   else if (m.k === 'bump') buzz(120);
+  else if (m.k === 'buzz') buzz(25);
 }
 const buzz = t => { try { navigator.vibrate && navigator.vibrate(t); } catch {} };
 function setPhase(m) {
