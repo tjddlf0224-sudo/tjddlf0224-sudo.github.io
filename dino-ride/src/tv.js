@@ -134,7 +134,7 @@ function start() {
   const l = live(); riders[0].on = mode === 'chair' || !l.length || l.some(p => p.slot === 0); riders[1].on = mode === 'drive' && l.some(p => p.slot === 1);
   fresh(kind); s = 0; speed = 0; shake = 0; phase = 'count'; startAt = now(); lastN = 9; cueKey = ''; show('hud');
   $('hud').classList.toggle('two', riders[0].on && riders[1].on); total = 0; tray(); $('ask').className = ''; askI = 0; answered = {}; roarAsk = 0;
-  $('cue').className = ''; $('name').className = ''; setMusic(true, 0); tell({ k: 'st', phase: 'ride', mode, kind });
+  $('name').className = ''; setMusic(true, 0); tell({ k: 'st', phase: 'ride', mode, kind });
 }
 function finish() { phase = 'end'; sfx.fanfare(); $('endN').textContent = total; $('ask').className = ''; show('end'); say(total ? `도착! 알을 모두 ${total}개 모았어요. 정말 잘했어요!` : '도착! 정말 잘했어요!', 3); setTimeout(() => phase === 'end' && setMusic(false), 6000); tell({ k: 'st', phase, mode, kind }); }
 // ---------- 배우는 놀이
@@ -157,7 +157,7 @@ function gotEgg(e, r) {
 }
 function asking() {
   const a = course.asks[askI]; if (!a) return;
-  if (s > a.s - 46 && a.on !== 1) { a.on = 1; const p = a.t === 'count' ? eggSVG(a.c).repeat(a.n) : a.t === 'color' ? eggSVG(a.c) : eggSVG(a.c, a.t === 'big' ? 1.25 : .55); $('askP').innerHTML = p; $('askT').textContent = a.text; $('ask').className = 'on'; say(a.say, 3); }
+  if (s > a.s - 46 && a.on !== 1) { a.on = 1; const p = a.t === 'count' ? eggSVG(a.c).repeat(a.n) : a.t === 'color' ? eggSVG(a.c) : eggSVG(a.c, a.t === 'big' ? 1.25 : .55); $('askP').innerHTML = p; $('ask').className = 'on'; say(a.say, 3); }
   if (s > a.s + 4) { $('ask').className = ''; askI++; }
 }
 const keys = {}; addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = 1; if (e.code === 'Space' && phase === 'ride') { riders[0].want = 1; e.preventDefault(); } if (e.code === 'KeyS' && phase === 'ride') riders[1].want = 1; if (e.code === 'Escape' && phase !== 'title') title(); });
@@ -165,7 +165,7 @@ addEventListener('keyup', e => keys[e.code] = 0);
 
 // ---------- 진행
 let lastN = 9, cueKey = '', nameT = 0, stepA = 0, lookM = 0;
-const CUES = { L: ['왼쪽으로 기울여요', '왼쪽으로!'], R: ['오른쪽으로 기울여요', '오른쪽으로!'], U: ['뒤로 젖혀요', '올라간다!'], D: ['앞으로 숙여요', '내려간다!'], S: ['흔들흔들', '흔들흔들!'] };
+const CUES = { L: '왼쪽으로!', R: '오른쪽으로!', U: '올라간다!', D: '내려간다!', S: '흔들흔들!' };
 function update(dt, T) {
   U.uTime.value = T;
   if (phase === 'count') { const n = 3 - Math.floor((now() - startAt) / 900); if (n !== lastN) { lastN = n; $('count').textContent = n > 0 ? n : n === 0 ? '출발!' : ''; $('count').classList.remove('pop'); void $('count').offsetWidth; $('count').classList.add('pop'); if (n >= 0) n ? sfx.cue() : (sfx.roar(), riders.forEach(r => r.roar = 1)); } if (n < 0) { phase = 'ride'; $('count').textContent = ''; } }
@@ -180,7 +180,7 @@ function update(dt, T) {
   B.x = lerp(B.x, bx, kx); B.y = lerp(B.y, by, kx); shake = Math.max(shake * Math.exp(-dt * 4), tr.sh * .3 * (phase === 'ride' ? 1 : 0));
   if (phase === 'ride') asking();
   // 의자 신호
-  if (mode === 'chair' && phase === 'ride') { const c = tr.cur, key = c ? c.t + c.s : ''; if (key !== cueKey) { cueKey = key; if (c) { $('cueT').textContent = CUES[c.t][0]; $('cue').className = 'on ' + c.t; sfx.cue(); say(CUES[c.t][1], 2); } else $('cue').className = ''; } }
+  if (mode === 'chair' && phase === 'ride') { const c = tr.cur, key = c ? c.t + c.s : ''; if (key !== cueKey) { cueKey = key; if (c) { sfx.cue(); say(CUES[c.t], 2); } } }
   // 발소리
   const w = weights(s); stepA += dt * speed * .62; if (kind !== 'fly' && stepA > Math.PI) { stepA -= Math.PI; if (phase === 'ride') w[2] > .5 ? sfx.splash(.3) : sfx.step(.8); if (speed > 6) riders.forEach(r => { if (!r.on) return; const q = r.x + (Math.random() < .5 ? -.8 : .8); w[2] > .5 ? splash(q, -s - 1.8, 12, speed) : burst(q, .15, -s - 1.2, 3, [look(s).path.clone().multiplyScalar(1.5)], 1.6, .8, .9, speed * .75, { dust: 1, a: .55 }); }); }
   if (phase === 'ride') { let m = w.indexOf(Math.max(...w)); if (m !== lookM) { lookM = m; setMusic(true, m); } }
@@ -234,7 +234,7 @@ const hh = d => height(d.g.position.x, -d.g.position.z);
 const rideY = () => kind === 'fly' ? 3.9 : 0;
 const eggY = (es, r) => (kind === 'fly' ? 5.6 : 1.7);
 const FACT = { 트리케라톱스: ['뿔이 세 개', '뿔이 하나, 둘, 셋!'], 브라키오사우루스: ['목이 길어요', '목이 아주아주 길어요.'], 파라사우롤로푸스: ['머리에 긴 볏', '머리에 긴 볏이 있어요.'], 스테고사우루스: ['등에 뼈판', '등에 뾰족뾰족 뼈판이 있어요.'], 프테라노돈: ['하늘을 날아요', '하늘을 훨훨 날아요.'], 안킬로사우루스: ['꼬리 방망이', '꼬리에 단단한 방망이가 있어요.'], 플레시오사우루스: ['물에서 헤엄쳐요', '물에서 첨벙첨벙 헤엄쳐요.'], 티라노사우루스: ['이빨이 커요', '이빨이 커다래요. 우리도 크아앙!'] };
-function label(n) { $('nameT').textContent = n; $('factT').textContent = FACT[n][0]; $('name').className = 'on'; nameT = 5; say(`${n}! ${FACT[n][1]}`, 2); }
+function label(n) { $('nameT').textContent = n; $('name').className = 'on'; nameT = 5; say(`${n}! ${FACT[n][1]}`, 2); }
 function rex(d, ds, dt, T) { // 옆에서 쿵쿵 나타나 함께 달리다가 떠난다
   if (phase === 'title') { d.g.visible = false; return; }
   d.t ??= 0; if (ds < 75 && !d.go) { d.go = 1; label(d.name); } if (!d.go) { d.g.rotation.y = 1.1; d.g.position.y = heightAt(d); d.g.userData.anim(T, 0); return; }
