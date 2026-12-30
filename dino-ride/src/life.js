@@ -65,6 +65,7 @@ export function settle(s) {
   for (const P of packs) if (P.mode === 'nest') for (let i = 0; i < 3; i++) { const g = W.makeNest(), a = i * 2.1 + .5, x = P.x + Math.cos(a) * 7, z = P.z + Math.sin(a) * 7; g.position.set(x, ground(x, z), z); g.visible = false; scene.add(g); (P.nests ||= []).push(g); }
   makeFish();
 }
+const TALL = {}; function tallOf(n, g) { if (TALL[n]) return TALL[n]; const q = g.children.find(m => m.isSkinnedMesh) || g, o = q.geometry; o.computeBoundingBox(); return TALL[n] = o.boundingBox.max.y; }
 const O = { ph: 0, k: 0, eat: 0, roar: 0, swing: 0, dip: 0, look: 0 };
 export function live(dt, T, riders) {
   T0 = T;
@@ -115,7 +116,7 @@ function step(P, d, dt, T, riders) {
   const rest = d.v < .6 && M !== 'butt'; d.eat = lerp(d.eat, rest && roar === 0 && INFO[P.name].food !== 'meat' && M !== 'wade' ? .5 + .5 * Math.sin(T * .5 + d.seed * 2) : 0, 1 - Math.exp(-dt * 1.6));
   d.next -= dt; if (d.next < 0) { d.next = R(6, 14); if (/안킬로|디플로|스테고/.test(P.name)) d.swing = 2.4; }
   O.ph = d.ph; O.k = d.float ? .35 : clamp(d.v / 2.5, 0, 1) * (d.v > 10 ? 1.55 : 1); O.eat = d.eat; O.roar = roar; O.swing = d.swing > 0 ? Math.sin(Math.min(1, d.swing / 2.4) * Math.PI) : 0; O.dip = d.dip || 0; O.look = M === 'hunt' && !P.go ? Math.sin(T * 2 + d.seed) * .6 : 0;
-  g.userData.anim(T + d.seed, O); O.swing = O.dip = O.look = O.eat = 0; d.top.set(x, y + (d.H ||= new THREE.Box3().setFromObject(g).max.y - y) + 1.2, z);
+  g.userData.anim(T + d.seed, O); O.swing = O.dip = O.look = O.eat = 0; d.top.set(x, y + (d.H ||= tallOf(P.name, g) * d.k) + 1.2, z);
 }
 // 내가 크아앙 하면 둘레 공룡이 놀라 달리거나 대답한다
 export function scatter(K, far) { for (const P of packs) if (P !== K && Math.hypot(P.x - K.x, P.z - K.z) < far) P.fear = 6; }

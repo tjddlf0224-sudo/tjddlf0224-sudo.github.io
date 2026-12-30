@@ -58,8 +58,8 @@ function setPhase(m) {
 let sentH = 0, sentU = 9, sentV = 9, sentT = 0;
 function frame() {
   requestAnimationFrame(frame); if (!on) return; const t = performance.now(), a = touchAng ?? ang;
-  const dead = .05, lim = .7; let v = Math.sign(a) * Math.max(0, Math.min(1, (Math.abs(a) - dead) / (lim - dead))); steer = v;
-  const e = (tilt0 ?? 0) - tilt; let u = hold || (seen ? Math.sign(e) * Math.max(0, Math.min(1, (Math.abs(e) - .09) / .42)) : 0); lift = u; if (tilt0 !== null && !hold && Math.abs(e) < .3) tilt0 -= e * .0012;
+  const dead = .1, lim = 1.05; let v = Math.sign(a) * Math.pow(Math.max(0, Math.min(1, (Math.abs(a) - dead) / (lim - dead))), 1.35); steer = v;
+  const e = (tilt0 ?? 0) - tilt; let u = hold || (seen ? Math.sign(e) * Math.pow(Math.max(0, Math.min(1, (Math.abs(e) - .17) / .62)), 1.3) : 0); lift = u; if (tilt0 !== null && !hold && Math.abs(e) < .3) tilt0 -= e * .0012;
   // 바퀴 그림은 화면에서 수평을 유지해 실제 핸들처럼 보인다
   $('wheel').style.transform = `rotate(${(touchAng ?? 0) * 57.3}deg)`; $('needle').style.transform = `translate(${v * 38}px,${-u * 38}px)`;
   if (slot < 0) { if (net && net.ready && t - helloAt > 1500) hello(); return; }
