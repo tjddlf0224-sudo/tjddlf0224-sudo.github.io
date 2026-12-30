@@ -1,9 +1,9 @@
 // 소리는 전부 여기서 합성한다 (음원 파일 없음)
-let ac, out, music, windG, noiseBuf, koVoice, nextBeat = 0, beat = 0, playing = false, mood = 0;
+let ac, out, wet, music, windG, noiseBuf, koVoice, nextBeat = 0, beat = 0, playing = false, mood = 0;
 export function unlock() {
   if (ac) { ac.resume(); return; }
   ac = new (window.AudioContext || window.webkitAudioContext)();
-  out = ac.createDynamicsCompressor(); out.connect(ac.destination);
+  out = ac.createDynamicsCompressor(); wet = ac.createBiquadFilter(); wet.type = 'lowpass'; wet.frequency.value = 20000; wet.Q.value = .4; out.connect(wet).connect(ac.destination); voices();
   music = ac.createGain(); music.gain.value = .5; music.connect(out);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -24,8 +24,8 @@ export const sfx = {
   splash(v = 1) { if (!ac) return; const t = ac.currentTime; hiss(t, 'bandpass', 2400, 500, .4 * v, .01, .4, .7); },
   rustle() { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < 4; i++) hiss(t + i * .05, 'highpass', 2500, 3800, .16, .005, .07); },
   puff() { if (!ac) return; hiss(ac.currentTime, 'lowpass', 1400, 200, .3, .03, .4); },
-  thud() { if (!ac) return; const t = ac.currentTime; tone('sine', 80, 26, t, .005, .8, .4); hiss(t, 'lowpass', 400, 80, .5, .005, .35); },
-  roar(big = 0) { if (!ac) return; const t = ac.currentTime, f = big ? 1 : 2.1, L = big ? 1.5 : .7, lp = ac.createBiquadFilter(), g = ac.createGain(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(500 * f, t); lp.frequency.linearRampToValueAtTime(1500 * f, t + L * .35); lp.frequency.linearRampToValueAtTime(300 * f, t + L); lp.Q.value = 3; env(g, t, .08, big ? .55 : .4, L); lp.connect(g).connect(out);
+  thud(v = 1) { if (!ac || v < .03) return; const t = ac.currentTime; tone('sine', 80, 26, t, .005, .8 * v, .4); hiss(t, 'lowpass', 400, 80, .5 * v, .005, .35); },
+  roar(big = 0) { if (!ac) return; if (!big && VO.me) { cry('me', 1); return; } const t = ac.currentTime, f = big ? 1 : 2.1, L = big ? 1.5 : .7, lp = ac.createBiquadFilter(), g = ac.createGain(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(500 * f, t); lp.frequency.linearRampToValueAtTime(1500 * f, t + L * .35); lp.frequency.linearRampToValueAtTime(300 * f, t + L); lp.Q.value = 3; env(g, t, .08, big ? .55 : .4, L); lp.connect(g).connect(out);
     for (const k of [1, 1.01, 1.5]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(75 * f * k, t); o.frequency.linearRampToValueAtTime(135 * f * k, t + L * .3); o.frequency.exponentialRampToValueAtTime(48 * f * k, t + L); const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 27; lg.gain.value = 14 * f; l.connect(lg).connect(o.frequency); o.connect(lp); o.start(t); l.start(t); o.stop(t + L + .2); l.stop(t + L + .2); }
     const n = noise(true), ng = ac.createGain(); ng.gain.value = .5; n.connect(ng).connect(lp); n.start(t); n.stop(t + L + .2); },
   cue() { if (!ac) return; const t = ac.currentTime; tone('triangle', 660, 660, t, .005, .25, .12); tone('triangle', 880, 880, t + .12, .005, .25, .2); },
@@ -58,3 +58,12 @@ export function tick() {
   }
 }
 export const wind = v => { if (windG) windG.gain.setTargetAtTime(v, ac.currentTime, .3); };
+
+// ---------- 공룡 울음: 진짜 동물 녹음을 늦추고 겹쳐 만든 소리
+const VO = {}, SETS = { rex: 3, trike: 3, long: 3, horn: 3, raptor: 3, chirp: 3, ptero: 3, sea: 3, mosa: 2, me: 2 }; let lastCry = 0;
+async function voices() { const v = (document.querySelector('script[src*="tv.js"]').src.split('?')[1] || ''); for (const k in SETS) for (let i = 1; i <= SETS[k]; i++) fetch(`snd/${k}${i}.mp3${v ? '?' + v : ''}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(b => (VO[k] ||= []).push(b)).catch(() => {}); }
+export function cry(k, v = 1, rate = 1) {
+  if (!ac || v < .03) return false; const t = ac.currentTime; if (!VO[k]) { if (k === 'rex') sfx.roar(1); return false; } if (t - lastCry < .6 && v < .9) return true; lastCry = t;
+  const s = ac.createBufferSource(), g = ac.createGain(), L = VO[k]; s.buffer = L[Math.floor(Math.random() * L.length)]; s.playbackRate.value = rate * (.94 + Math.random() * .12); g.gain.value = v; s.connect(g).connect(out); s.start(); music.gain.setTargetAtTime(.3, t, .05); music.gain.setTargetAtTime(.5, t + s.buffer.duration, .4); return true;
+}
+let soft = 0; export function muffle(v) { if (!ac || v === soft) return; soft = v; wet.frequency.setTargetAtTime(v ? 1100 : 20000, ac.currentTime, .15); }

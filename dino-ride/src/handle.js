@@ -2,7 +2,7 @@ import { channel, rtcCaller } from './net.js';
 const $ = id => document.getElementById(id);
 const code = decodeURIComponent(location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const id = sessionStorage.dinoId || (sessionStorage.dinoId = Array.from(crypto.getRandomValues(new Uint8Array(5)), b => b.toString(16).padStart(2, '0')).join(''));
-let net, rtc, slot = -1, phase = 'lobby', mode = 'drive', on = false, eggs = 0, kind = 'run';
+let net, rtc, slot = -1, phase = 'lobby', mode = 'drive', on = false, kind = 'run';
 // ---------- 기울기: 화면 평면 안에서 중력 방향이 돌아간 각도 = 핸들 각도
 // 중력 부호가 기기마다 달라도 각도 '차이'는 같으므로 가운데 맞추기만 하면 된다.
 let gz = 0, tilt = 0, tilt0 = null, lift = 0, hold = 0, gx = 0, gy = 0, seen = 0, base = null, ang = 0, touchAng = null, steer = 0, roar = 0, n = 0;
@@ -45,12 +45,11 @@ function onMsg(m) {
   else if (m.k === 'full') status('두 명까지 함께 탈 수 있어요');
   else if (m.k === 'answer' || m.k === 'ice') rtc.signal(m);
   else if (m.k === 'st') setPhase(m);
-  else if (m.k === 'egg') { eggs = m.n | 0; $('eggs').textContent = eggs; buzz(15); }
   else if (m.k === 'bump') buzz(120);
 }
 const buzz = t => { try { navigator.vibrate && navigator.vibrate(t); } catch {} };
 function setPhase(m) {
-  if (slot < 0) return; const p = m.phase === 'count' ? 'ride' : m.phase; mode = m.mode; if (p === 'ride' && phase !== 'ride') { eggs = 0; $('eggs').textContent = 0; center(); } phase = p; document.body.dataset.phase = p;
+  if (slot < 0) return; const p = m.phase === 'count' ? 'ride' : m.phase; mode = m.mode; if (p === 'ride' && phase !== 'ride') { center(); } phase = p; document.body.dataset.phase = p;
   status(p === 'ride' ? '' : p === 'title' ? 'TV에서 핸드폰 핸들을 골라 주세요' : '');
 }
 // 보내기: 직통이면 초당 60번, 아니면 12번(값이 바뀔 때)

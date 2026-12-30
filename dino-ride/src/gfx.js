@@ -1,11 +1,7 @@
 import * as THREE from 'three';
 export const U = { uBend: { value: new THREE.Vector2(0, 0) }, uCamZ: { value: 0 }, uTime: { value: 0 }, uN: { value: null }, uSunV: { value: new THREE.Vector3(0, 0, -1) }, uSunC: { value: new THREE.Color() }, uSkyT: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() } };
-export const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-export const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-export const hash = (x, y = 0) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-export const noise = (x, y) => { const X = Math.floor(x), Y = Math.floor(y), u = ss(0, 1, x - X), v = ss(0, 1, y - Y); return lerp(lerp(hash(X, Y), hash(X + 1, Y), u), lerp(hash(X, Y + 1), hash(X + 1, Y + 1), u), v); };
-export const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1 + 7, y * 2.1) * .28 + noise(x * 4.3, y * 4.3 + 3) * .17;
-export const col = h => new THREE.Color(h);
+import { lerp, clamp, ss, hash, noise, fbm, col, tint } from './math.js';
+export { lerp, clamp, ss, hash, noise, fbm, col, tint };
 
 // ---------- 이어 붙는 잡음 그림 한 장(R 구름결, G 비늘·자갈, B 잔결, A 칸별 값)을 모든 재질이 함께 쓴다
 {
@@ -29,7 +25,8 @@ const BEND = `
 export const FOG = `
   #ifdef USE_FOG
     float ff = smoothstep(fogNear, fogFar, vFogDepth); ff = 1. - (1. - ff) * exp(-vFogDepth * .00042);
-    float sg = pow(max(0., dot(normalize(-vViewPosition), uSunV)), 5.);
+    if (fogNear < 0.) ff = 1. - exp(-pow(vFogDepth * .0075, 1.5));
+    float sg = fogNear < 0. ? 0. : pow(max(0., dot(normalize(-vViewPosition), uSunV)), 5.);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + uSunC * sg * .32, ff);
   #endif`;
 const TYPES = {
@@ -43,7 +40,7 @@ const TYPES = {
   BARK: `vec4 a = tri(vP * vec3(.55, .1, .55)), b = tri(vP * vec3(1.6, .4, 1.6)); diffuseColor.rgb *= .38 + a.r * .85 + b.g * .25; H = a.r * 1.1 + b.g * .4; bumpK = .13; rgh = .95;`,
   CLOTH: `vec4 a = tri(vP * 5.), b = tri(vP * 1.1); diffuseColor.rgb *= .74 + a.b * .3 + b.r * .22; H = a.b * .16 + b.r * .8; bumpK = .045; rgh = .82;`,
   EGG: `vec4 a = tri(vP * .55 + vSd), b = tri(vP * 1.7); float sp = smoothstep(.6, .68, a.r + (b.r - .5) * .35); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .96, .86), sp * .8); diffuseColor.rgb *= .92 + b.b * .14; H = b.b * .12 - sp * .1; bumpK = .03; rgh = .28 + sp * .2;`,
-  CARD: `rgh = .78;`,
+  CARD: `rgh = .78;`, FISH: `vec4 a = tri(vP * 1.7); diffuseColor.rgb *= .85 + a.g * .3; totalEmissiveRadiance += diffuseColor.rgb * .16; rgh = .35; H = 0.;`,
   GROUND: `vec4 a = tri(vP * .045), b = tri(vP * .21), c = tri(vP * .8); float big = texture2D(uN, vP.xz * .0046).r;
     float path = smoothstep(.3, .62, vMix.x + (b.r - .5) * .5); float rk = smoothstep(.3, .62, clamp(vMix.y + (b.r - .5) * .7, 0., 1.));
     vec3 gr = diffuseColor.rgb * (.42 + a.r * .5 + b.r * .42 + big * .35) * (.82 + c.b * .36);
@@ -52,11 +49,12 @@ const TYPES = {
     vec3 sc = mix(vRock * vec3(1.18, 1.06, .88), vRock * vec3(.74, .56, .48), fract(sin(bi * 7.3) * 91.7)); rc = mix(rc, sc * (.55 + b.r * .7) * (.7 + .3 * smoothstep(.0, .16, st)), vMix.z);
     vec3 pc = vec3(.56, .42, .25) * (.66 + b.r * .4 + c.r * .26);
     diffuseColor.rgb = mix(mix(gr, rc, rk), pc, path);
+    if (vP.y < 0.) { float dw = smoothstep(0., -5., vP.y); vec3 sb = mix(vec3(.7, .56, .34), vec3(.24, .46, .34), smoothstep(.5, .72, a.r + (big - .5) * .8) * .7) * (.72 + b.r * .3 + c.r * .18); diffuseColor.rgb = mix(diffuseColor.rgb, mix(sb, rc * vec3(.75, .95, .95), rk * .75), dw); vec2 cq = vP.xz * .05; float ct = uTime * .025; float ca = texture2D(uN, cq + ct).g * texture2D(uN, cq * 1.17 - ct * 1.2).g; totalEmissiveRadiance += vec3(.55, .8, .66) * pow(1. - ca, 7.) * dw * .55 * max(0., vNo.y); }
     H = mix(b.r * .5 + c.r * .2, a.r * 2.2 + b.r * 1.1 + c.r * .3 + smoothstep(.0, .2, st) * .5 * vMix.z, rk); bumpK = .38; rgh = mix(.95, .88, rk);
     diffuseColor.rgb *= mix(.66, 1., smoothstep(.36, .56, texture2D(uN, vP.xz * .00105 + uTime * .0005).r));
     if (vMix.w > .02) { float lv = smoothstep(.25, .7, vMix.w + (b.r - .5) * .5); float k = texture2D(uN, vP.xz * .03 + vec2(uTime * .012, vP.y * .02 + uTime * .02)).r; float cr = 1. - smoothstep(.03, .4, texture2D(uN, vP.xz * .06 + k * .1).g); vec3 lc = mix(vec3(.5, .035, .004), vec3(3.4, 1.0, .14), clamp(smoothstep(.4, .66, k) + cr * .7, 0., 1.)); diffuseColor.rgb *= 1. - lv * .9; totalEmissiveRadiance += lc * lv; }`,
 };
-const HGT = {SKIN: `vec4 a = tri(p * uSc), b = tri(p * uSc * 3.1); return (a.g * .8 + b.g * .25) * .022 / uSc;`, HORN: `return tri(p * vec3(1.2, .35, 1.2)).r * .03;`, ROCK: `return tri(p * .055).r * 1.5 + tri(p * .23).r * .5 + tri(p * .9).r * .1;`, BARK: `return tri(p * vec3(.55, .1, .55)).r * .2 + tri(p * vec3(1.6, .4, 1.6)).g * .04;`, CLOTH: `return tri(p * 5.).b * .0035 + tri(p * 1.1).r * .02;`, EGG: `return tri(p * 1.7).b * .006;`, CARD: `return 0.;`, GROUND: `vec2 q = p.xz * .8; vec4 e = textureGrad(uN, q, dFdx(q), dFdy(q)); float a = e.r, g = e.g; vec4 b = tri(p * .21); float k = smoothstep(.3, .62, vMix.y); return mix(b.r * .15 + a * .02, (k > 0. ? tri(p * .045).r * 2.1 : 0.) + b.r * .55, k) + (1. - k) * smoothstep(0., .5, g) * .01;`};
+const HGT = {SKIN: `vec4 a = tri(p * uSc), b = tri(p * uSc * 3.1); return (a.g * .8 + b.g * .25) * .022 / uSc;`, HORN: `return tri(p * vec3(1.2, .35, 1.2)).r * .03;`, ROCK: `return tri(p * .055).r * 1.5 + tri(p * .23).r * .5 + tri(p * .9).r * .1;`, BARK: `return tri(p * vec3(.55, .1, .55)).r * .2 + tri(p * vec3(1.6, .4, 1.6)).g * .04;`, CLOTH: `return tri(p * 5.).b * .0035 + tri(p * 1.1).r * .02;`, EGG: `return tri(p * 1.7).b * .006;`, CARD: `return 0.;`, FISH: `return 0.;`, GROUND: `vec2 q = p.xz * .8; vec4 e = textureGrad(uN, q, dFdx(q), dFdy(q)); float a = e.r, g = e.g; vec4 b = tri(p * .21); float k = smoothstep(.3, .62, vMix.y); return mix(b.r * .15 + a * .02, (k > 0. ? tri(p * .045).r * 2.1 : 0.) + b.r * .55, k) + (1. - k) * smoothstep(0., .5, g) * .01;`};
 // 재질 하나를 만든다. 색은 꼭짓점 색, 결은 위 잡음 그림에서 온다.
 export function mat(type, o = {}) {
   const { scale = 1, sway = 0, moss = 0, mossC = '#5c7a35', bend = true, skyFog = true, ...rest } = o;
@@ -69,6 +67,7 @@ export function mat(type, o = {}) {
       ` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vP = position; vNo = normal; vSd = 0.;
         ${G ? 'vMix = aMix; vRock = aRock;' : ''}
+        ${type === 'FISH' ? `{ float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .5; transformed.x += sin(uTime * 7. + ph * .02 + float(gl_InstanceID) * 1.7 - position.z * 2.2) * .13 * (position.z + 1.1); }` : ''}
         ${type === 'EGG' ? 'vSd = modelMatrix[3].z * .137;' : ''}
         ${sway ? `{ float ph = 0.; 
           #ifdef USE_INSTANCING
@@ -91,14 +90,14 @@ export function mat(type, o = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>\n float H = 0., bumpK = 0., rgh = roughness; { tw = pow(abs(normalize(vNo)), vec3(4.)); tw /= tw.x + tw.y + tw.z; tw = max(tw - .07, 0.); tw /= tw.x + tw.y + tw.z; } { ${TYPES[type]} }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rgh, .04, 1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        ${type === 'CARD' ? '' : `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 px = dFdx(vP), py = dFdy(vP); float bf = 1. - smoothstep(BFAR * .6, BFAR, vViewPosition.z), hx = 0., hy = 0.; if (bf > 0.) { float h0 = hgt(vP); hx = (hgt(vP + px) - h0) * bf; hy = (hgt(vP + py) - h0) * bf; }
+        ${type === 'CARD' || type === 'FISH' ? '' : `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 px = dFdx(vP), py = dFdy(vP); float bf = 1. - smoothstep(BFAR * .6, BFAR, vViewPosition.z), hx = 0., hy = 0.; if (bf > 0.) { float h0 = hgt(vP); hx = (hgt(vP + px) - h0) * bf; hy = (hgt(vP + py) - h0) * bf; }
           vec3 gd = sign(dt) * (hx * r1 + hy * r2); normal = normalize(abs(dt) * normal - gd); }`}`)
       .replace('#include <fog_fragment>', FOG);
     if (sway) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'if (vViewPosition.z < 5. + fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5) * 5.) discard;\n#include <color_fragment>').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vViewPosition.z < 5. + fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5) * 5.) discard;');
     if (type === 'CARD') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <opaque_fragment>', `{ float bk = pow(max(0., dot(normalize(-vViewPosition), uSunV)), 3.); outgoingLight += diffuseColor.rgb * uSunC * bk * .28; }\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => ['v5', type, sway, bend].join();
+  m.customProgramCacheKey = () => ['v6', type, sway, bend].join();
   return m;
 }
 export function shader(o) { // 물, 용암, 폭포, 무지개 같은 특수 재질
@@ -121,8 +120,10 @@ export const TEX = {
   leaves: canvasTex(512, 512, (x, w) => { for (let i = 0; i < 230; i++) { const a = rr(0, 6.28), r = Math.sqrt(Math.random()) * w * .4, z = i / 230; leaf(x, w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, rr(34, 62), rr(9, 15), a + rr(-1, 1), rr(84, 112), rr(45, 62), 15 + z * 20 + rr(-3, 4)); } }, '#3c5f22'),
   frond: canvasTex(256, 1024, (x, w, h) => { x.strokeStyle = '#8d8a45'; x.lineWidth = 7; x.beginPath(); x.moveTo(w / 2, h); x.lineTo(w / 2, 20); x.stroke(); for (let y = h - 90, i = 0; y > 12; y -= 10.5, i++) { const u = 1 - y / h, L = w * .52 * Math.sin(Math.PI * Math.min(1, u * .86 + .12)); for (const d of [-1, 1]) leaf(x, w / 2, y, L, 7.5, d > 0 ? -.72 + rr(-.07, .07) : Math.PI + .72 + rr(-.07, .07), rr(82, 104), rr(44, 58), rr(23, 34)); } }, '#4a6b26'),
   fern: canvasTex(256, 512, (x, w, h) => { x.strokeStyle = '#7c9440'; x.lineWidth = 4; x.beginPath(); x.moveTo(w / 2, h); x.lineTo(w / 2, 8); x.stroke(); for (let y = h - 34; y > 8; y -= 13) { const u = 1 - y / h, L = w * .47 * Math.pow(1 - u, .7) * Math.min(1, u * 7); for (const d of [-1, 1]) for (let k = 0; k < 7; k++) { const q = k / 7, a = d > 0 ? -.35 : Math.PI + .35; leaf(x, w / 2 + Math.cos(a) * L * q, y + Math.sin(a) * L * q, L * .26 * (1 - q * .5) + 4, 3.6, a + (k % 2 ? .8 : -.8), rr(86, 108), rr(48, 62), rr(26, 37)); } } }, '#55792c'),
-  grass: canvasTex(512, 256, (x, w, h) => { for (let i = 0; i < 120; i++) { const z = i / 120, px = rr(w * .06, w * .94), H = rr(.45, .97) * h * (.75 + .25 * Math.sin(px / w * 3.14)), b = rr(-34, 34), g = x.createLinearGradient(0, h, 0, h - H), hu = rr(72, 100); g.addColorStop(0, hsl(hu, 45, 11 + z * 6)); g.addColorStop(1, hsl(hu - 10, 52, 28 + z * 17)); x.fillStyle = g; x.beginPath(); x.moveTo(px - 4, h); x.quadraticCurveTo(px - 2 + b * .2, h - H * .6, px + b, h - H); x.quadraticCurveTo(px + 4 + b * .25, h - H * .55, px + 4.5, h); x.fill(); } }, '#4c6a24'),
+  grass: canvasTex(512, 256, (x, w, h) => { for (let i = 0; i < 120; i++) { const z = i / 120, px = rr(w * .06, w * .94), H = rr(.45, .97) * h * (.75 + .25 * Math.sin(px / w * 3.14)), b = rr(-34, 34), g = x.createLinearGradient(0, h, 0, h - H), hu = rr(80, 98); g.addColorStop(0, hsl(hu, 56, 25 + z * 6)); g.addColorStop(1, hsl(hu - 8, 58, 34 + z * 15)); x.fillStyle = g; x.beginPath(); x.moveTo(px - 4, h); x.quadraticCurveTo(px - 2 + b * .2, h - H * .6, px + b, h - H); x.quadraticCurveTo(px + 4 + b * .25, h - H * .55, px + 4.5, h); x.fill(); } }, '#4c6a24'),
   flowers: canvasTex(512, 512, (x, w, h) => { const C = [['#fff', '#f7d23e'], ['#ff86ab', '#ffe39a'], ['#c79bff', '#ffe27a'], ['#ffd54a', '#e8902a']]; for (let i = 0; i < 26; i++) { const px = rr(w * .1, w * .9), H = rr(.4, .92) * h, b = rr(-24, 24), X = px + b, Y = h - H; x.strokeStyle = hsl(95, 45, rr(22, 34)); x.lineWidth = 3.5; x.beginPath(); x.moveTo(px, h); x.quadraticCurveTo(px, h - H * .5, X, Y); x.stroke(); leaf(x, px, h - H * .35, 40, 7, -.7, 95, 50, 28); const [p, c] = C[i % 4], r = rr(15, 24), n = 7; for (let k = 0; k < n; k++) { x.save(); x.translate(X, Y); x.rotate(k / n * 6.28); x.scale(1, .5); const g = x.createRadialGradient(r * .7, 0, 1, r * .7, 0, r * .75); g.addColorStop(0, '#fff'); g.addColorStop(.35, p); g.addColorStop(1, p); x.fillStyle = g; x.beginPath(); x.arc(r * .7, 0, r * .62, 0, 7); x.fill(); x.restore(); } x.fillStyle = c; x.beginPath(); x.arc(X, Y, r * .34, 0, 7); x.fill(); } }, '#5b7a34'),
+  kelp: canvasTex(128, 512, (x, w, h) => { for (const [px, a, wd, l] of [[64, 10, 15, 58], [36, 7, 9, 48], [94, 8, 9, 70]]) { const g = x.createLinearGradient(px - wd, 0, px + wd, 0); g.addColorStop(0, hsl(0, 0, l)); g.addColorStop(.5, hsl(0, 0, l + 26)); g.addColorStop(1, hsl(0, 0, l - 6)); x.fillStyle = g; x.beginPath(); for (let i = 0; i <= 40; i++) { const u = i / 40; x.lineTo(px + Math.sin(u * 13 + px) * a - wd * Math.sin(Math.min(1, u * 1.02) * 2.9 + .22), h - u * h * (px === 64 ? .98 : .8)); } for (let i = 40; i >= 0; i--) { const u = i / 40; x.lineTo(px + Math.sin(u * 13 + px) * a + wd * Math.sin(Math.min(1, u * 1.02) * 2.9 + .22), h - u * h * (px === 64 ? .98 : .8)); } x.fill(); } }, '#b0b0b0'),
+  fan: canvasTex(512, 512, (x, w, h) => { x.lineCap = 'round'; const go = (X, Y, a, L, n) => { if (n < 0 || L < 5) return; const u = X + Math.cos(a) * L, v = Y + Math.sin(a) * L; x.strokeStyle = hsl(0, 0, 92 - n * 5); x.lineWidth = 2 + n * 2.1; x.beginPath(); x.moveTo(X, Y); x.lineTo(u, v); x.stroke(); go(u, v, a - rr(.14, .5), L * rr(.8, .95), n - 1); go(u, v, a + rr(.14, .5), L * rr(.8, .95), n - 1); }; go(w / 2, h, -1.57, 84, 8); go(w / 2, h, -1.95, 70, 7); go(w / 2, h, -1.2, 70, 7); }, '#d0d0d0'),
   soft: canvasTex(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(.35, '#ffffffb0'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, w, w); }, '#ffffff'),
   smoke: canvasTex(256, 256, (x, w) => { for (let i = 0; i < 90; i++) { const a = rr(0, 6.28), r = Math.sqrt(Math.random()) * 74, R = rr(18, 44) * (1 - r / 130), X = 128 + Math.cos(a) * r, Y = 128 + Math.sin(a) * r, l = 62 + (128 - Y) * .26 + rr(-7, 7), g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, `hsl(0 0% ${l}% / .42)`); g.addColorStop(1, `hsl(0 0% ${l}% / 0)`); x.fillStyle = g; x.fillRect(0, 0, w, w); } }, '#c0c0c0'),
 };
@@ -135,8 +136,4 @@ export function cards(list) {
     for (let j = 0; j < seg; j++) for (const i of [0, 1]) { const a = b + j * 3 + i; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); g.setIndex(idx); return g;
-}
-export function tint(g, c, f) { // 색 하나로 칠하기. f(x,y,z,n) 로 밝기를 바꿀 수 있다
-  const n = g.attributes.position.count, a = new Float32Array(n * 3), k = col(c), p = g.attributes.position, m = g.attributes.normal; for (let i = 0; i < n; i++) { const s = f ? f(p.getX(i), p.getY(i), p.getZ(i), m.getY(i)) : 1; a[i * 3] = k.r * s; a[i * 3 + 1] = k.g * s; a[i * 3 + 2] = k.b * s; }
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); for (const q of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(q)) g.deleteAttribute(q); return g;
 }
