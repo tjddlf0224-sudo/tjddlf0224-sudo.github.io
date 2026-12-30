@@ -98,7 +98,7 @@ function onMsg(m, viaRtc) {
   if (!p) { if (m.k === 's' && now() - (onMsg.t || 0) > 800) { onMsg.t = now(); net.send({ k: 'who', to: m.id }); } return; }
   p.seen = now();
   if (m.k === 'offer' || (m.k === 'ice' && m.to === 'tv')) p.rtc.signal(m);
-  else if (m.k === 's') { const v = +m.v, n = +m.n; if (Number.isFinite(v) && (n > p.at || n < p.at - 200)) { p.at = n; const r = riders[p.slot]; r.input = clamp(v, -1, 1); r.lift = clamp(+m.u || 0, -1, 1); if (m.r) riders[p.slot].want = 1; } }
+  else if (m.k === 's') { const v = +m.v, n = +m.n; if (Number.isFinite(v) && (n > p.at || n < p.at - 200)) { p.at = n; const r = riders[p.slot]; r.input = clamp(v, -1, 1); r.lift = clamp(+m.u || 0, -1, 1); if (m.r) riders[p.slot].want = 1; const h = m.h ? 1 : 0; if (h !== p.h) { if (p.h !== undefined || h) halt(r, h, p); p.h = h; } } }
   else if (m.k === 'go' && phase === 'lobby') start();
 }
 const now = () => performance.now();
@@ -117,7 +117,7 @@ for (const b of document.querySelectorAll('.lv button')) b.onclick = () => { H.s
 $('bGo').onclick = () => { unlock(); start(); };
 $('bBack').onclick = () => title();
 function lobby() { const l = live(); [0, 1].forEach(i => { const p = l.find(q => q.slot === i); $('seat' + i).classList.toggle('in', !!p); $('seat' + i).querySelector('b').textContent = p ? '준비됐어요' : i ? '두 번째 핸드폰' : '첫 번째 핸드폰'; }); $('bGo').textContent = l.length ? '출발!' : '키보드로 해 보기'; if (phase === 'ride' && l.some(p => p.slot === 1) && !riders[1].on) join(riders[1]); }
-function place(r, x, y, z, yaw) { r.p.set(x, y, z); Object.assign(r, { yaw, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 24, idle: 0, wp: 0, sub: 0 }); }
+function place(r, x, y, z, yaw) { r.p.set(x, y, z); Object.assign(r, { yaw, pitch: 0, steer: 0, climb: 0, input: 0, lift: 0, roar: 0, boost: 0, speed: 24, idle: 0, wp: 0, sub: 0 }); halt(r, 0); }
 function join(r) { const o = riders[1 - r.i]; place(r, o.p.x + Math.cos(o.yaw) * 16, o.p.y + 4, o.p.z - Math.sin(o.yaw) * 16, o.yaw); r.on = true; $('hud').classList.toggle('two', riders[0].on && riders[1].on); refresh = 0; }
 function title() { H.end(); phase = 'title'; setMusic(false); riders[1].on = false; riders[0].on = true; place(riders[0], 20, 62, 330, 0); riders[0].idle = 99; refresh = 0; show('title'); tell({ k: 'st', phase, mode, kind }); }
 function start() {
@@ -155,7 +155,7 @@ hooks.cry = (P, d, big) => { if (P.name === KING && big && !d.kid) return kingRo
 hooks.splash = (x, z, v) => { burst(x, .4, z, 14, ['#e8f6f7', '#ffffff'], 4, 9, 3); if (phase === 'ride') { let d = 1e9; for (const r of riders) if (r.on) d = Math.min(d, Math.hypot(x - r.p.x, z - r.p.z)); if (d < 130) sfx.splash(.35 * (1 - d / 130)); } };
 hooks.thud = (P, d, k = 1) => { if (P.near > 190) return; if (phase === 'ride') sfx.thud(near(P) * .7 * k); if (k > 1) for (const r of riders) if (r.prey === P) r.quake = Math.max(r.quake || 0, .3 * (1 - W.ss(25, 110, P.near))); burst(d.g.position.x, d.g.position.y + 4, d.g.position.z, 8, ['#e8d9b4'], 3, 3, 3, null, { dust: 1, a: .5 }); };
 
-const keys = {}; addEventListener('keydown', e => { if (/^(Arrow|Space)/.test(e.code) && phase !== 'title' && phase !== 'lobby') e.preventDefault(); if (e.repeat) return; keys[e.code] = 1; if (phase === 'ride') { if (e.code === 'Space') riders[0].want = 1; if (e.code === 'KeyF') riders[1].want = 1; } if (e.code === 'Escape' && phase !== 'title') title(); });
+const keys = {}; addEventListener('keydown', e => { if (/^(Arrow|Space)/.test(e.code) && phase !== 'title' && phase !== 'lobby') e.preventDefault(); if (e.repeat) return; keys[e.code] = 1; if (phase === 'ride') { if (e.code === 'Space') riders[0].want = 1; if (e.code === 'KeyF') riders[1].want = 1; if (e.code === 'Enter') halt(riders[0], !riders[0].stop); if (e.code === 'KeyE') halt(riders[1], !riders[1].stop); } if (e.code === 'Escape' && phase !== 'title') title(); });
 addEventListener('keyup', e => keys[e.code] = 0);
 
 // ---------- 날기
@@ -167,21 +167,32 @@ function tour(r) { // 아무도 조종하지 않으면 섬을 한 바퀴 구경�
   let q = P[r.wp]; if (Math.hypot(q[0] - r.p.x, q[2] - r.p.z) < 48) { r.wp = (r.wp + 1) % P.length; q = P[r.wp]; }
   const dx = q[0] - r.p.x, dz = q[2] - r.p.z, d = Math.hypot(dx, dz); return [clamp(-wrap(Math.atan2(-dx, -dz) - r.yaw) * 1.7, -1, 1), clamp((q[1] - r.p.y) / Math.max(40, d) * 2.4, -1, 1)];
 }
+// 멈춤: 제자리에 떠서 둘러본다. 앞에 공룡이 있으면 누구인지 들려준다
+function halt(r, on, from) {
+  on = on ? 1 : 0; if (phase !== 'ride' && on) return; if (r.stop === on) return; r.stop = on; r.idle = 0; if (!from) for (const p of live()) if (p.slot === r.i) { p.h = on; p.rtc.send({ k: 'hold', v: on }); }
+  if (on) { sfx.puff(); r.ask = .7; }
+}
+function gaze(r) {
+  if (H.study.on || bow || nameT > 3) return; const f = fwd(r).clone(); let best = null, low = 1e9;
+  for (const P of packs) { if (P.near > 190) continue; for (const d of P.m) { if (!d.g.visible) continue; const q = d.g.position, D = q.distanceTo(r.p), k = ((q.x - r.p.x) * f.x + (q.z - r.p.z) * f.z) / Math.max(1, Math.hypot(q.x - r.p.x, q.z - r.p.z) * Math.hypot(f.x, f.z)); if (D < 90 + d.len * 1.5 && k > .8 && (q.y > -2.5) !== (r.sub > 0) && D * (1.6 - k) < low) { low = D * (1.6 - k); best = P; } } } if (best) meet(best);
+}
 function fly(r, dt) {
   const K = r.i ? ['KeyD', 'KeyA', 'KeyW', 'KeyS'] : ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'], k = n => keys[K[n]] ? 1 : 0;
   let st = clamp(r.input + k(0) - k(1), -1, 1), up = clamp(r.lift + k(2) - k(3), -1, 1);
-  if (Math.abs(st) + Math.abs(up) > .06 && phase !== 'title') { r.idle = 0; r.auto = 0; } else r.idle += dt; if (phase === 'title' || r.idle > 15) [st, up] = tour(r);
+  if (Math.abs(st) + Math.abs(up) > .06 && phase !== 'title') { r.idle = 0; r.auto = 0; } else r.idle += dt; if (phase === 'title' || (r.idle > 15 && !r.stop)) [st, up] = tour(r); if (r.stop && r.idle > 180) halt(r, 0); if (r.ask > 0 && (r.ask -= dt) <= 0 && r.stop) gaze(r);
   if (phase === 'count') st = up = 0;
   const p = r.p, sx = -Math.sin(r.yaw), sz = -Math.cos(r.yaw); let help = 0, slow = 1, rise = 0;
   // 벽이 다가오면 낮은 쪽으로 살짝 돌려 준다
   const see = (a, d) => { const c = Math.cos(a), s = Math.sin(a), x = sx * c - sz * s, z = sz * c + sx * s; return ground(p.x + x * d, p.z + z * d); };
   const a1 = see(0, 26), a2 = see(0, 52), wall = Math.max(a1 - p.y + 5, (a2 - p.y + 5) * .6);
   if (wall > 0) { const L = Math.max(see(-.6, 30), see(-.95, 24)), R = Math.max(see(.6, 30), see(.95, 24)), j = clamp(wall / 14, 0, 1); if (Math.min(L, R) < p.y - 3) help = (L < R ? -1 : 1) * j * 1.5; else { rise = j; help = (L < R ? -1 : 1) * j * .7; } slow = 1 - j * .5; }
+  if (r.stop) help = rise = 0;
   const far = Math.hypot(p.x, p.z); if (far > 1300) { const b = wrap(Math.atan2(p.x, p.z) - r.yaw); help += clamp(-b * 1.4, -1, 1) * ss(1300, 1370, far) * 1.6; }
   r.steer = lerp(r.steer, st, 1 - Math.exp(-dt * 6)); r.climb = lerp(r.climb, up, 1 - Math.exp(-dt * 4)); r.turn = lerp(r.turn || 0, r.steer * .8 + help, 1 - Math.exp(-dt * 5)); r.yaw -= r.turn * dt;
   let tp = r.climb * (r.climb > 0 ? .62 : .55); if (rise) tp = Math.max(tp, rise * .8); r.wood = lerp(r.wood || 0, W.canopyAt(p.x + sx * 24, p.z + sz * 24), 1 - Math.exp(-dt * 2.2)); const flo = Math.max(floorAt(p.x, p.z), floorAt(p.x + sx * 22, p.z + sz * 22) - 6) + 8 + r.wood; if (p.y < flo && r.wood > 1) tp = Math.max(tp, clamp((flo - p.y) / 14, 0, .5)); if (p.y < flo + 14 && tp < 0) tp *= clamp((p.y - flo) / 14, 0, 1); if (p.y > W.CEIL - 30 && tp > 0) tp *= clamp((W.CEIL - p.y) / 30, 0, 1);
+  if (r.stop) { const y = p.y + r.climb * 11 * dt; if ((r.climb > 0 && y < W.CEIL - 2) || (r.climb < 0 && y > flo)) p.y = y; tp = clamp(r.climb * .3, -.3, .3) - .04; }
   r.pitch = lerp(r.pitch, tp, 1 - Math.exp(-dt * 2.6)); r.boost = Math.max(0, r.boost - dt);
-  const v = phase === 'count' ? 10 : (27 - Math.sin(r.pitch) * 9 + (r.boost > 0 ? 17 : 0)) * slow * (r.sub ? .74 : 1) * (H.study.on ? .72 : 1) * (phase === 'title' ? .8 : 1); r.speed = lerp(r.speed, v, 1 - Math.exp(-dt * 1.8));
+  const v = phase === 'count' ? 10 : (27 - Math.sin(r.pitch) * 9 + (r.boost > 0 ? 17 : 0)) * slow * (r.sub ? .74 : 1) * (H.study.on ? .72 : 1) * (phase === 'title' ? .8 : 1); r.speed = lerp(r.speed, r.stop ? 0 : v, 1 - Math.exp(-dt * (r.stop ? 3 : 1.8)));
   r.vel.copy(fwd(r)).multiplyScalar(r.speed); p.addScaledVector(r.vel, dt);
   // 땅과 벽: 부딪히지 않고 미끄러진다
   for (let i = 0; i < 4; i++) { const g = floorAt(p.x, p.z) + 6; if (p.y >= g) break; const gx = (ground(p.x + 4, p.z) - ground(p.x - 4, p.z)) / 8, gz = (ground(p.x, p.z + 4) - ground(p.x, p.z - 4)) / 8, l = Math.hypot(gx, gz); if (l > 1.1 && g - p.y > 1.5) { p.x -= gx / l * .8; p.z -= gz / l * .8; } else { p.y = lerp(p.y, g, 1 - Math.exp(-dt * 9)); if (g - p.y > 5) p.y = g - 5; break; } }

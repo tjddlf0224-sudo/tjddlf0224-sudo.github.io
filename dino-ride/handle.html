@@ -12,7 +12,7 @@ button{font:inherit;color:inherit;border:0;background:none;touch-action:none}
 #bar{position:absolute;top:8px;left:max(1.5%,env(safe-area-inset-left));width:92px;height:92px;border-radius:50%;background:#ffffff1c}#needle{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--c)}
 .ud{width:min(20vmin,84px);height:min(20vmin,84px);border-radius:24px;background:var(--cream);box-shadow:0 5px 0 #c9a868}.ud svg{width:52%;fill:var(--ink)}.ud.hit{background:var(--c);box-shadow:none;transform:translateY(4px)}
 .side{position:absolute;top:50%;transform:translateY(-50%);width:20%;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}#l{left:max(1.5%,env(safe-area-inset-left))}#r{right:max(1.5%,env(safe-area-inset-right))}
-#eggs{font-size:52px;line-height:1}#l svg{width:36px}
+#stop{width:min(32vmin,17vmax);aspect-ratio:1;border-radius:50%;background:var(--cream);color:var(--ink);box-shadow:0 6px 0 #c9a868;font-size:min(7vmin,30px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}#stop svg{width:38%;fill:var(--ink)}#stop .g{display:none}#stop.on{background:var(--c);box-shadow:0 0 0 5px #fff6df}#stop.on .g{display:block}#stop.on .p{display:none}
 #center{font-size:18px;padding:12px 14px;border-radius:16px;box-shadow:inset 0 0 0 2px #fff6df80}
 #go{position:absolute;inset:0;background:#173225f2;display:none;align-items:center;justify-content:center;gap:4%}body[data-phase=lobby] #go,body[data-phase=end] #go{display:flex}
 #go button{width:36%;height:62%;border-radius:28px;background:var(--cream);color:var(--ink);font-size:min(9vmin,40px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}#go svg{width:46%;max-height:55%}
@@ -21,8 +21,8 @@ button{font:inherit;color:inherit;border:0;background:none;touch-action:none}
 <div id="intro"><p id="hint">핸드폰을 가로로 들고<br>눌러 주세요</p><button id="start">핸들 잡기</button></div>
 <div id="pad"><div id="bar"><div id="needle"></div></div>
 <div id="ring"><svg id="wheel" viewBox="0 0 200 200" fill="none"><circle cx="100" cy="100" r="86" stroke="#0c1c14" stroke-width="26"/><circle cx="100" cy="100" r="86" stroke="var(--c)" stroke-width="20"/><g stroke="var(--c)" stroke-width="18" stroke-linecap="round"><path d="M18 96h40M142 96h40M100 146v38"/></g><path d="M100 6v16" stroke="#fff6df" stroke-width="9" stroke-linecap="round"/></svg><button id="roar">크아앙</button></div>
-<div class="side" id="l"></div>
+<div class="side" id="l"><button id="stop"><svg viewBox="0 0 40 40"><path class="p" d="M9 6h8v28H9zM23 6h8v28h-8z"/><path class="g" d="M10 5 35 20 10 35z"/></svg><span id="stopT">멈춤</span></button></div>
 <div class="side" id="r"><button class="ud" id="up" aria-label="위로"><svg viewBox="0 0 40 30"><path d="M20 4 36 26H4z"/></svg></button><button class="ud" id="down" aria-label="아래로"><svg viewBox="0 0 40 30"><path d="M20 26 4 4h32z"/></svg></button><button id="center">가운데<br>맞추기</button></div>
 <div id="go"><button data-go="fly"><svg viewBox="0 0 80 60" fill="#d97b46"><path d="M2 20c14-8 26-6 34 4l4-8-8-10 14 8 12 6-14 4-2 4c10-6 22-6 36 4-14-2-24 2-32 10l-6 12-4-12C28 32 16 22 2 20z"/></svg>날아가기</button></div>
 <div id="st" role="status">TV에 연결하고 있어요</div><div id="msg"></div></div>
-<script src="handle.js?v=8"></script></body></html>
+<script src="handle.js?v=9"></script></body></html>

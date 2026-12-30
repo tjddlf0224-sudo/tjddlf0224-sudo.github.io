@@ -86,7 +86,7 @@ function chase(P, dt, riders) {
   const h = P.hunt, r = h.r; h.t += dt; const dx = r.p.x - h.x, dz = r.p.z - h.z, D = Math.hypot(dx, dz); P.near = Math.min(P.near, Math.hypot(D, r.p.y - q.y));
   if (!h.back) { const run = Math.hypot(r.vel.x, r.vel.z);
     if (h.t < 1.6) { h.v = 0; const w = Math.atan2(dx, dz); h.yaw += Math.atan2(Math.sin(w - h.yaw), Math.cos(w - h.yaw)) * Math.min(1, dt * 4); }
-    else { const ok = walk(h, r.p.x, r.p.z, D < CH.gap ? 0 : Math.min(25, run * CH.rate) * ss(CH.gap, CH.gap + 14, D), dt); h.stuck = ok ? 0 : h.stuck + dt; if (!h.said && h.t > 3.4) { h.said = 1; hooks.chase(P, r, 1); } if (D < 42 && d.roar <= 0 && Math.random() < dt * .8) d.roar = .9; }
+    else { const ok = walk(h, r.p.x, r.p.z, D < CH.gap ? 0 : Math.max(r.stop ? 7 : 0, Math.min(25, run * CH.rate)) * ss(CH.gap, CH.gap + 14, D), dt); h.stuck = ok ? 0 : h.stuck + dt; if (!h.said && h.t > 3.4) { h.said = 1; hooks.chase(P, r, 1); } if (D < 42 && d.roar <= 0 && Math.random() < dt * .8) d.roar = .9; }
     if (h.t > CH.time || D > 165 || h.stuck > 1.2 || r.sub || !r.on || r.p.y - q.y > CH.high + 30 || r.idle > 14 || !hooks.dare(P, 1)) { h.back = 1; h.t = 0; r.prey = null; P.rest = 22; hooks.safe(P, r, D); } return; }
   const a = P.a - P.dir * d.back / P.r, R0 = P.r + d.side, X = P.x + Math.cos(a) * R0, Z = P.z + Math.sin(a) * R0; walk(h, X, Z, 9, dt); if (Math.hypot(X - h.x, Z - h.z) < 4 || (h.t > 6 && P.near > 330) || h.t > 60 && !d.g.visible) P.hunt = null;
 }
