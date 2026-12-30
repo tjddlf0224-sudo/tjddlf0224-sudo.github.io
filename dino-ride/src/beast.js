@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mat, noise, fbm, clamp, ss, lerp, col, tint, hash } from './gfx.js';
-import { surface, chain, blob, both, cone, eye, PAT, KINDS, FISH, grow, unpack } from './forms.js';
+import { surface, skin as hideOf, chain, blob, both, cone, eye, PAT, KINDS, FISH, grow, unpack } from './forms.js';
 export { surface, chain };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-export const SKIN = mat('SKIN', { scale: .72 }), SKINF = mat('SKIN', { scale: 1.15 }), HORN = mat('HORN'), EYE = mat('CARD', { roughness: .08, envMapIntensity: 1.6 });
+export const SKIN = mat('SKIN', { scale: .72 }), SKINF = mat('SKIN', { scale: 1.15 }), SKINM = mat('SKIN', { scale: 1.75 }), HORN = mat('HORN'), EYE = mat('CARD', { roughness: .08, envMapIntensity: 1.6 });
 EYE.customProgramCacheKey = () => 'eye'; { const o = EYE.onBeforeCompile; EYE.onBeforeCompile = s => { o(s); s.fragmentShader = s.fragmentShader.replace('rgh = .78;', 'rgh = .06;').replace(/\{ float bk[^}]*\}/, ''); }; }
 
 // ---------- 공룡 몸은 일꾼 여럿이 나누어 빚는다
@@ -72,7 +72,7 @@ function mountGeo(fly) {
   const fl = [...chain([[0, -.35, 1.2, .8, 1.05], [0, -.22, .2, .82, 1.05], [0, .06, -.7, .6, .95], [0, .34, -1.5, .36], [0, .58, -2.2, .3]], 0, .25), ...chain([[0, .62, -2.3, .33, .95], [0, .6, -2.85, .26, .95], [0, .42, -3.6, .14, .9], [0, .2, -4.9, .025]], 0, .1), ...chain([[0, .82, -2.5, .16, .5], [0, 1.18, -2.1, .13, .45], [0, 1.4, -1.6, .04, .6]], 0, .1), ...both(d => [blob(.25 * d, .78, -2.6, .13, 0, .07), blob(.55 * d, -.1, -.6, .34, 0, .25)])];
   const P = fly ? (x, y, z, a, b) => { const m = fbm(z * 2 + 3, x * 2); return z < -3 ? col('#d9a04c').multiplyScalar(.75 + m * .5) : y > .95 && z < -1.4 ? col('#2f8f8a').lerp(col('#e0733a'), ss(1.1, 1.4, y)) : col('#e0c795').lerp(col('#9c5834'), ss(-.5, .2, b + (m - .5))).lerp(col('#5d2f1c'), PAT.stripe(z, x, 4) * .5 * ss(.2, .8, b)); }
     : (x, y, z, a, b) => { const m = fbm(z * 1.8 + 3, x * 1.8); return col('#d2bb82').lerp(col('#4f7a3f'), ss(-.6, .1, b + (m - .5) * .8)).lerp(col('#22401f'), PAT.stripe(z, x, 4.4) * .68 * ss(.1, .7, b)).lerp(col('#b8752f'), ss(-2.9, -3.7, z) * .35).multiplyScalar(.8 + m * .42); };
-  const o = MG[key] = { body: surface(fly ? fl : run, .036, P), eye: eye(fly ? .085 : .12) };
+  const o = MG[key] = { body: hideOf(fly ? fl : run, .036, P), eye: eye(fly ? .085 : .12) };
   const top = fly ? [] : [[.86, -.85], [.93, -1.12], [1.03, -1.4], [1.14, -1.67], [1.25, -1.94], [1.36, -2.2], [1.42, -2.46]].map(([y, z], i) => cone(.12 - i * .009, .36 - i * .02, '#c8742e', 0, y - .1, z, .55, 0, 0, .25));
   if (top.length) o.spikes = mergeGeometries(top.map(g => g.toNonIndexed()));
   return o;
@@ -85,7 +85,7 @@ let HG; function handGeo() { // 막대를 감싸 쥔 가죽 장갑
 const cyl = (r1, r2, h, c, x, y, z, rx = 0, ry = 0, rz = 0) => tint(new THREE.CylinderGeometry(r1, r2, h, 18, 4), c).applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1))).toNonIndexed();
 export function makeMount(kind, sleeveC) {
   const fly = kind === 'fly', s = mountGeo(fly), h = handGeo(), g = new THREE.Group(), M = (a, b) => { const m = new THREE.Mesh(a, b); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; };
-  const neck = new THREE.Group(); neck.position.set(0, 1.6, 0); neck.scale.set(.92, .88, 1); neck.add(M(s.body, SKINF)); if (s.spikes) neck.add(M(s.spikes, HORN));
+  const neck = new THREE.Group(); neck.position.set(0, 1.6, 0); neck.scale.set(.92, .88, 1); neck.add(M(s.body, SKINM)); if (s.spikes) neck.add(M(s.spikes, HORN));
   for (const d of [1, -1]) { const e = M(s.eye, EYE); e.position.set((fly ? .34 : .49) * d, fly ? .8 : 1.26, fly ? -2.66 : -2.8); e.rotation.y = d > 0 ? .5 : Math.PI - .5; neck.add(e); } g.add(neck);
   const bar = new THREE.Group(); bar.position.set(0, 2.72, -1.02); const gold = mat('HORN', { metalness: .85, roughness: .3 });
   bar.add(M(mergeGeometries([cyl(.042, .046, 1.42, '#7a4a28', 0, 0, 0, 0, 0, Math.PI / 2), cyl(.05, .08, .62, '#5c3519', 0, -.3, .03, .1)]), WOOD), M(mergeGeometries([cyl(.056, .056, .07, '#d8a645', .7, 0, 0, 0, 0, Math.PI / 2), cyl(.056, .056, .07, '#d8a645', -.7, 0, 0, 0, 0, Math.PI / 2), cyl(.062, .062, .1, '#d8a645', 0, 0, 0, 0, 0, Math.PI / 2), tint(new THREE.TorusGeometry(.13, .02, 10, 26), '#d8a645').applyMatrix4(new THREE.Matrix4().makeTranslation(0, .16, 0)).toNonIndexed()]), gold));
