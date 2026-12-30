@@ -38,6 +38,16 @@ if __name__=='__main__':
     s={f:seg(f) for f in [AL,A2,EL,LI,BI,CO,HE,PE,GO,CR,GU,WH]}; g=lambda f,i:s[f][i%len(s[f])]
     for i in range(3): # 티라노·스피노: 악어 저음 + 사자 + 늦춘 코끼리
         save(f'rex{i+1}',room(drive(mix((cut(AL,*g(AL,i),.7,28,1500,2.4),.9,0),(cut(LI,*g(LI,i),.72,40,3000,2.4),.8,.05),(cut(EL,*g(EL,0),[.55,.62,.5][i],90,4200,2.3),.55,.12)),1.8),.25),.2)
+    # 티라노(왕): 낮게 으르렁거리다 숨을 모아 터뜨리고, 골짜기에 메아리가 돌아온다
+    for i in range(3):
+        G,Rr,E0=[(14.2,17.3),(1.2,4.3),(7.3,11.4)][i],[.5,.46,.54][i],g(EL,0); T0=[1.15,1.35,1.0][i]
+        lo=cut(AL,*G,Rr,24,900,T0+.9); lo*=np.linspace(.25,1,len(lo))**1.4
+        gr=cut(LI,*g(LI,0),[.5,.46,.55][i],35,2200,T0+.4); gr*=np.linspace(.1,1,len(gr))**1.6
+        a1=cut(AL,*[(1.2,4.3),(14.2,17.3),(1.2,4.3)][i],.62,28,1800,3.4); l1=cut(LI,*g(LI,1),.6,40,4200,3.2); l2=cut(LI,*g(LI,0),.78,60,5200,2.2); e1=cut(EL,*E0,[.42,.38,.46][i],80,5200,2.8); e2=cut(EL,*E0,[.63,.57,.7][i],140,6500,1.7)
+        n=int(3.3*SR); t=np.arange(n)/SR; f0=[52,47,56][i]*(1+.5*np.exp(-((t-.45)/.5)**2)-.22*t/3.3); ph=2*np.pi*np.cumsum(f0)/SR; fl=.62+.38*np.sin(2*np.pi*23*t+1.5*np.sin(2*np.pi*3.1*t)); sub=(np.sin(ph)+.8*np.sin(2*ph)+.55*np.sin(3*ph)+.4*np.sin(4*ph))*fl*np.clip(t/.12,0,1)*np.clip((3.3-t)/1.5,0,1)**1.3/2
+        body=drive(mix((lo,.42,0),(gr,.3,.1),(a1,.95,T0),(l1,.8,T0+.02),(l2,.5,T0+.1),(e1,.85,T0+.06),(e2,.75,T0+.22),(sub,.75,T0)),2.6)
+        y=room(body,.34,2.2); far=np.interp(np.arange(len(body)),np.arange(len(body)),body); k=np.ones(60)/60; far=np.convolve(far,k,'same')
+        save(f'king{i+1}',mix((y,1,0),(far,.16,.85),(far,.08,1.6)),.27)
     for i in range(3): save(f'trike{i+1}',room(mix((cut(BI,*g(BI,i),.78,35,2600,1.8),1,0),(cut(CO,*g(CO,0),[.62,.7,.56][i],50,2200,1.8),.4,.05)),.12))
     for i in range(3): save(f'long{i+1}',room(mix((cut(EL,*g(EL,0),[.36,.42,.32][i],40,1500,3.4),.8,0),(cut(A2,*g(A2,i),.6,28,700,3),.5,.1)),.3))
     # 파라사우롤로푸스: 긴 볏이 울리는 나팔. 두루미 소리를 낮추고 관 울림을 더한다
