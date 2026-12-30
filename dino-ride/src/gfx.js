@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-export const U = { uBend: { value: new THREE.Vector2(0, -0.0002) }, uCamZ: { value: 0 }, uTime: { value: 0 }, uN: { value: null }, uSunV: { value: new THREE.Vector3(0, 0, -1) }, uSunC: { value: new THREE.Color() }, uSkyT: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() } };
+export const U = { uBend: { value: new THREE.Vector2(0, 0) }, uCamZ: { value: 0 }, uTime: { value: 0 }, uN: { value: null }, uSunV: { value: new THREE.Vector3(0, 0, -1) }, uSunC: { value: new THREE.Color() }, uSkyT: { value: new THREE.Color() }, uSkyH: { value: new THREE.Color() } };
 export const lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 export const hash = (x, y = 0) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -28,7 +28,7 @@ const BEND = `
   vec4 bwp = modelMatrix * mvPosition; float bd = max(0.0, uCamZ - bwp.z); bwp.xy += uBend * bd * bd;`;
 export const FOG = `
   #ifdef USE_FOG
-    float ff = smoothstep(fogNear, fogFar, vFogDepth); ff = 1. - (1. - ff) * exp(-vFogDepth * .0010);
+    float ff = smoothstep(fogNear, fogFar, vFogDepth); ff = 1. - (1. - ff) * exp(-vFogDepth * .00042);
     float sg = pow(max(0., dot(normalize(-vViewPosition), uSunV)), 5.);
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + uSunC * sg * .32, ff);
   #endif`;
@@ -44,20 +44,19 @@ const TYPES = {
   CLOTH: `vec4 a = tri(vP * 5.), b = tri(vP * 1.1); diffuseColor.rgb *= .74 + a.b * .3 + b.r * .22; H = a.b * .16 + b.r * .8; bumpK = .045; rgh = .82;`,
   EGG: `vec4 a = tri(vP * .55 + vSd), b = tri(vP * 1.7); float sp = smoothstep(.6, .68, a.r + (b.r - .5) * .35); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .96, .86), sp * .8); diffuseColor.rgb *= .92 + b.b * .14; H = b.b * .12 - sp * .1; bumpK = .03; rgh = .28 + sp * .2;`,
   CARD: `rgh = .78;`,
-  GROUND: `vec4 a = tri(vP * .045), b = tri(vP * .21), c = tri(vP * .8); float ax = abs(vP.x);
-    float path = vMix.x * (1. - smoothstep(-.9, 1.1, ax - 9.6 + (a.r - .5) * 5. + (b.r - .5) * 3.));
-    float rk = clamp(vMix.y + (b.r - .5) * .7, 0., 1.); rk = smoothstep(.3, .62, rk);
-    vec3 gr = diffuseColor.rgb * (.5 + a.r * .55 + b.r * .5) * (.8 + c.b * .4);
-    float yy = vP.y * .42 + (a.r - .5) * 2.6 + (b.r - .5) * .5; float st = fract(yy); float bi = floor(yy);
+  GROUND: `vec4 a = tri(vP * .045), b = tri(vP * .21), c = tri(vP * .8); float big = texture2D(uN, vP.xz * .0046).r;
+    float path = smoothstep(.3, .62, vMix.x + (b.r - .5) * .5); float rk = smoothstep(.3, .62, clamp(vMix.y + (b.r - .5) * .7, 0., 1.));
+    vec3 gr = diffuseColor.rgb * (.42 + a.r * .5 + b.r * .42 + big * .35) * (.82 + c.b * .36);
+    float yy = vP.y * .23 + (a.r - .5) * 2.2 + (b.r - .5) * .4; float st = fract(yy); float bi = floor(yy);
     vec3 rc = vRock * (.5 + a.r * .5 + b.r * .42 + c.r * .16);
-    vec3 sc = mix(vRock * vec3(1.12, 1.02, .86), vRock * vec3(.78, .6, .52), fract(sin(bi * 7.3) * 91.7)); rc = mix(rc, sc * (.55 + b.r * .7) * (.72 + .28 * smoothstep(.0, .16, st)), vMix.z);
-    vec3 pc = vPath * (.62 + b.r * .42 + c.r * .28) * (.86 + smoothstep(0., .4, c.g) * .16);
-    float tr = smoothstep(.55, .95, sin(ax * 2.4 + a.r * 3.) * .5 + .5) * .13; pc *= 1. - tr;
+    vec3 sc = mix(vRock * vec3(1.18, 1.06, .88), vRock * vec3(.74, .56, .48), fract(sin(bi * 7.3) * 91.7)); rc = mix(rc, sc * (.55 + b.r * .7) * (.7 + .3 * smoothstep(.0, .16, st)), vMix.z);
+    vec3 pc = vec3(.56, .42, .25) * (.66 + b.r * .4 + c.r * .26);
     diffuseColor.rgb = mix(mix(gr, rc, rk), pc, path);
-    H = mix(b.r * .5 + c.r * .2, a.r * 2.2 + b.r * 1.1 + c.r * .3 + smoothstep(.0, .2, st) * .5 * vMix.z, rk); H = mix(H, b.r * .3 + smoothstep(0., .5, c.g) * .1 + c.r * .14, path); bumpK = .38;
-    rgh = mix(.95, .88, rk); rgh = mix(rgh, .45, path * vWet); diffuseColor.rgb *= 1. - .35 * path * vWet;`,
+    H = mix(b.r * .5 + c.r * .2, a.r * 2.2 + b.r * 1.1 + c.r * .3 + smoothstep(.0, .2, st) * .5 * vMix.z, rk); bumpK = .38; rgh = mix(.95, .88, rk);
+    diffuseColor.rgb *= mix(.66, 1., smoothstep(.36, .56, texture2D(uN, vP.xz * .00105 + uTime * .0005).r));
+    if (vMix.w > .02) { float lv = smoothstep(.25, .7, vMix.w + (b.r - .5) * .5); float k = texture2D(uN, vP.xz * .03 + vec2(uTime * .012, vP.y * .02 + uTime * .02)).r; float cr = 1. - smoothstep(.03, .4, texture2D(uN, vP.xz * .06 + k * .1).g); vec3 lc = mix(vec3(.5, .035, .004), vec3(3.4, 1.0, .14), clamp(smoothstep(.4, .66, k) + cr * .7, 0., 1.)); diffuseColor.rgb *= 1. - lv * .9; totalEmissiveRadiance += lc * lv; }`,
 };
-const HGT = {SKIN: `vec4 a = tri(p * uSc), b = tri(p * uSc * 3.1); return (a.g * .8 + b.g * .25) * .022 / uSc;`, HORN: `return tri(p * vec3(1.2, .35, 1.2)).r * .03;`, ROCK: `return tri(p * .055).r * 1.5 + tri(p * .23).r * .5 + tri(p * .9).r * .1;`, BARK: `return tri(p * vec3(.55, .1, .55)).r * .2 + tri(p * vec3(1.6, .4, 1.6)).g * .04;`, CLOTH: `return tri(p * 5.).b * .0035 + tri(p * 1.1).r * .02;`, EGG: `return tri(p * 1.7).b * .006;`, CARD: `return 0.;`, GROUND: `vec2 q = p.xz * .8; vec4 e = textureGrad(uN, q, dFdx(q), dFdy(q)); float a = e.r, g = e.g; vec4 b = tri(p * .21); float k = smoothstep(.3, .62, vMix.y); return mix(b.r * .15 + a * .02, (k > 0. ? tri(p * .045).r * 1.9 : 0.) + b.r * .55, k) + (1. - k) * smoothstep(0., .5, g) * .01;`};
+const HGT = {SKIN: `vec4 a = tri(p * uSc), b = tri(p * uSc * 3.1); return (a.g * .8 + b.g * .25) * .022 / uSc;`, HORN: `return tri(p * vec3(1.2, .35, 1.2)).r * .03;`, ROCK: `return tri(p * .055).r * 1.5 + tri(p * .23).r * .5 + tri(p * .9).r * .1;`, BARK: `return tri(p * vec3(.55, .1, .55)).r * .2 + tri(p * vec3(1.6, .4, 1.6)).g * .04;`, CLOTH: `return tri(p * 5.).b * .0035 + tri(p * 1.1).r * .02;`, EGG: `return tri(p * 1.7).b * .006;`, CARD: `return 0.;`, GROUND: `vec2 q = p.xz * .8; vec4 e = textureGrad(uN, q, dFdx(q), dFdy(q)); float a = e.r, g = e.g; vec4 b = tri(p * .21); float k = smoothstep(.3, .62, vMix.y); return mix(b.r * .15 + a * .02, (k > 0. ? tri(p * .045).r * 2.1 : 0.) + b.r * .55, k) + (1. - k) * smoothstep(0., .5, g) * .01;`};
 // 재질 하나를 만든다. 색은 꼭짓점 색, 결은 위 잡음 그림에서 온다.
 export function mat(type, o = {}) {
   const { scale = 1, sway = 0, moss = 0, mossC = '#5c7a35', bend = true, skyFog = true, ...rest } = o;
@@ -66,20 +65,24 @@ export function mat(type, o = {}) {
     Object.assign(s.uniforms, U, { uSc: { value: scale }, uMoss: { value: col(mossC) }, uMossK: { value: moss } });
     const G = type === 'GROUND';
     s.vertexShader = `varying vec3 vP, vNo; varying float vSd; uniform vec2 uBend; uniform float uCamZ, uTime;
-      ${G ? 'attribute vec3 aMix, aRock, aPath; attribute float aWet; varying vec3 vMix, vRock, vPath; varying float vWet;' : ''}
+      ${G ? 'attribute vec4 aMix; attribute vec3 aRock; varying vec4 vMix; varying vec3 vRock;' : ''}
       ` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vP = position; vNo = normal; vSd = 0.;
-        ${G ? 'vMix = aMix; vRock = aRock; vPath = aPath; vWet = aWet;' : ''}
+        ${G ? 'vMix = aMix; vRock = aRock;' : ''}
         ${type === 'EGG' ? 'vSd = modelMatrix[3].z * .137;' : ''}
         ${sway ? `{ float ph = 0.; 
           #ifdef USE_INSTANCING
             ph = instanceMatrix[3].x * .21 + instanceMatrix[3].z * .17;
           #endif
-          float k = ${sway.toFixed(3)} * max(0., position.y); transformed.x += (sin(uTime * 1.6 + ph) + .5 * sin(uTime * 3.7 + ph * 2.3 + position.x)) * k; transformed.z += cos(uTime * 1.3 + ph) * k * .6; }` : ''}`)
+          float k = ${sway.toFixed(3)} * max(0., position.y); transformed.x += (sin(uTime * 1.6 + ph) + .5 * sin(uTime * 3.7 + ph * 2.3 + position.x)) * k; transformed.z += cos(uTime * 1.3 + ph) * k * .6;
+          ${sway >= .04 ? `#ifdef USE_INSTANCING
+            transformed *= 1. - smoothstep(62., 88., distance(instanceMatrix[3].xyz, cameraPosition));
+          #endif` : ''}
+          }` : ''}`)
       .replace('#include <project_vertex>', bend ? `vec4 mvPosition = vec4(transformed, 1.0); ${BEND} mvPosition = viewMatrix * bwp; gl_Position = projectionMatrix * mvPosition;` : '#include <project_vertex>');
-    s.fragmentShader = `#define BFAR ${type === 'ROCK' || type === 'GROUND' ? '110.' : '60.'}
+    s.fragmentShader = `#define BFAR ${type === 'ROCK' || type === 'GROUND' ? '170.' : '60.'}
       varying vec3 vP, vNo; varying float vSd; uniform sampler2D uN; uniform float uSc, uMossK, uTime; uniform vec3 uMoss, uSunV, uSunC;
-      ${G ? 'varying vec3 vMix, vRock, vPath; varying float vWet;' : ''}
+      ${G ? 'varying vec4 vMix; varying vec3 vRock;' : ''}
       vec3 tw;
       vec4 tri(vec3 p) { vec3 dx = dFdx(p), dy = dFdy(p); vec4 r = vec4(0.);
         if (tw.x > 0.) r += textureGrad(uN, p.zy, dx.zy, dy.zy) * tw.x; if (tw.y > 0.) r += textureGrad(uN, p.xz, dx.xz, dy.xz) * tw.y; if (tw.z > 0.) r += textureGrad(uN, p.xy, dx.xy, dy.xy) * tw.z; return r; }
@@ -91,10 +94,11 @@ export function mat(type, o = {}) {
         ${type === 'CARD' ? '' : `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 px = dFdx(vP), py = dFdy(vP); float bf = 1. - smoothstep(BFAR * .6, BFAR, vViewPosition.z), hx = 0., hy = 0.; if (bf > 0.) { float h0 = hgt(vP); hx = (hgt(vP + px) - h0) * bf; hy = (hgt(vP + py) - h0) * bf; }
           vec3 gd = sign(dt) * (hx * r1 + hy * r2); normal = normalize(abs(dt) * normal - gd); }`}`)
       .replace('#include <fog_fragment>', FOG);
+    if (sway) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'if (vViewPosition.z < 5. + fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5) * 5.) discard;\n#include <color_fragment>').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vViewPosition.z < 5. + fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5) * 5.) discard;');
     if (type === 'CARD') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <opaque_fragment>', `{ float bk = pow(max(0., dot(normalize(-vViewPosition), uSunV)), 3.); outgoingLight += diffuseColor.rgb * uSunC * bk * .28; }\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => ['v3', type, sway, bend].join();
+  m.customProgramCacheKey = () => ['v5', type, sway, bend].join();
   return m;
 }
 export function shader(o) { // 물, 용암, 폭포, 무지개 같은 특수 재질
