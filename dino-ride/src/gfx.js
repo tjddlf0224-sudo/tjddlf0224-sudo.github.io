@@ -19,7 +19,7 @@ export const col = h => new THREE.Color(h);
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = g[((Y + j + N) % N) * N + (X + i + N) % N], q = Math.hypot(X + i + .15 + c[0] * .7 - cx, Y + j + .15 + c[1] * .7 - cy); if (q < d1) { d2 = d1; d1 = q; id = c[2]; } else if (q < d2) d2 = q; }
     const o = (y * S + x) * 4; d[o] = clamp(f * 1.02, 0, 1) * 255; d[o + 1] = Math.pow(clamp((d2 - d1) * 1.5, 0, 1), .6) * 255; d[o + 2] = (L[5][1](u * 128, v * 128) * .5 + L[6][1](u * 256, v * 256) * .5) * 255; d[o + 3] = id * 255;
   }
-  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; U.uN.value = t;
+  const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; U.uN.value = t;
 }
 const BEND = `
   #ifdef USE_INSTANCING
@@ -57,7 +57,7 @@ const TYPES = {
     H = mix(b.r * .5 + c.r * .2, a.r * 2.2 + b.r * 1.1 + c.r * .3 + smoothstep(.0, .2, st) * .5 * vMix.z, rk); H = mix(H, b.r * .3 + smoothstep(0., .5, c.g) * .1 + c.r * .14, path); bumpK = .38;
     rgh = mix(.95, .88, rk); rgh = mix(rgh, .45, path * vWet); diffuseColor.rgb *= 1. - .35 * path * vWet;`,
 };
-const HGT = {SKIN: `vec4 a = tri(p * uSc), b = tri(p * uSc * 3.1); return (a.g * .8 + b.g * .25) * .022 / uSc;`, HORN: `return tri(p * vec3(1.2, .35, 1.2)).r * .03;`, ROCK: `return tri(p * .055).r * 1.5 + tri(p * .23).r * .5 + tri(p * .9).r * .1;`, BARK: `return tri(p * vec3(.55, .1, .55)).r * .2 + tri(p * vec3(1.6, .4, 1.6)).g * .04;`, CLOTH: `return tri(p * 5.).b * .0035 + tri(p * 1.1).r * .02;`, EGG: `return tri(p * 1.7).b * .006;`, CARD: `return 0.;`, GROUND: `float a = texture2D(uN, p.xz * .8).r; float g = texture2D(uN, p.xz * .8).g; vec4 b = tri(p * .21); float k = smoothstep(.3, .62, vMix.y); return mix(b.r * .15 + a * .02, tri(p * .045).r * 1.9 + b.r * .55, k) + (1. - k) * smoothstep(0., .5, g) * .01;`};
+const HGT = {SKIN: `vec4 a = tri(p * uSc), b = tri(p * uSc * 3.1); return (a.g * .8 + b.g * .25) * .022 / uSc;`, HORN: `return tri(p * vec3(1.2, .35, 1.2)).r * .03;`, ROCK: `return tri(p * .055).r * 1.5 + tri(p * .23).r * .5 + tri(p * .9).r * .1;`, BARK: `return tri(p * vec3(.55, .1, .55)).r * .2 + tri(p * vec3(1.6, .4, 1.6)).g * .04;`, CLOTH: `return tri(p * 5.).b * .0035 + tri(p * 1.1).r * .02;`, EGG: `return tri(p * 1.7).b * .006;`, CARD: `return 0.;`, GROUND: `vec2 q = p.xz * .8; vec4 e = textureGrad(uN, q, dFdx(q), dFdy(q)); float a = e.r, g = e.g; vec4 b = tri(p * .21); float k = smoothstep(.3, .62, vMix.y); return mix(b.r * .15 + a * .02, (k > 0. ? tri(p * .045).r * 1.9 : 0.) + b.r * .55, k) + (1. - k) * smoothstep(0., .5, g) * .01;`};
 // 재질 하나를 만든다. 색은 꼭짓점 색, 결은 위 잡음 그림에서 온다.
 export function mat(type, o = {}) {
   const { scale = 1, sway = 0, moss = 0, mossC = '#5c7a35', bend = true, skyFog = true, ...rest } = o;
@@ -77,21 +77,24 @@ export function mat(type, o = {}) {
           #endif
           float k = ${sway.toFixed(3)} * max(0., position.y); transformed.x += (sin(uTime * 1.6 + ph) + .5 * sin(uTime * 3.7 + ph * 2.3 + position.x)) * k; transformed.z += cos(uTime * 1.3 + ph) * k * .6; }` : ''}`)
       .replace('#include <project_vertex>', bend ? `vec4 mvPosition = vec4(transformed, 1.0); ${BEND} mvPosition = viewMatrix * bwp; gl_Position = projectionMatrix * mvPosition;` : '#include <project_vertex>');
-    s.fragmentShader = `varying vec3 vP, vNo; varying float vSd; uniform sampler2D uN; uniform float uSc, uMossK, uTime; uniform vec3 uMoss, uSunV, uSunC;
+    s.fragmentShader = `#define BFAR ${type === 'ROCK' || type === 'GROUND' ? '110.' : '60.'}
+      varying vec3 vP, vNo; varying float vSd; uniform sampler2D uN; uniform float uSc, uMossK, uTime; uniform vec3 uMoss, uSunV, uSunC;
       ${G ? 'varying vec3 vMix, vRock, vPath; varying float vWet;' : ''}
-      vec4 tri(vec3 p) { vec3 w = pow(abs(normalize(vNo)), vec3(4.)); w /= w.x + w.y + w.z; return texture2D(uN, p.zy) * w.x + texture2D(uN, p.xz) * w.y + texture2D(uN, p.xy) * w.z; }
+      vec3 tw;
+      vec4 tri(vec3 p) { vec3 dx = dFdx(p), dy = dFdy(p); vec4 r = vec4(0.);
+        if (tw.x > 0.) r += textureGrad(uN, p.zy, dx.zy, dy.zy) * tw.x; if (tw.y > 0.) r += textureGrad(uN, p.xz, dx.xz, dy.xz) * tw.y; if (tw.z > 0.) r += textureGrad(uN, p.xy, dx.xy, dy.xy) * tw.z; return r; }
       float hgt(vec3 p) { ${HGT[type]} }
       ` + s.fragmentShader
-      .replace('#include <color_fragment>', `#include <color_fragment>\n float H = 0., bumpK = 0., rgh = roughness; { ${TYPES[type]} }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n float H = 0., bumpK = 0., rgh = roughness; { tw = pow(abs(normalize(vNo)), vec3(4.)); tw /= tw.x + tw.y + tw.z; tw = max(tw - .07, 0.); tw /= tw.x + tw.y + tw.z; } { ${TYPES[type]} }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(rgh, .04, 1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        ${type === 'CARD' ? '' : `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); float h0 = hgt(vP), hx = hgt(vP + dFdx(vP)) - h0, hy = hgt(vP + dFdy(vP)) - h0;
+        ${type === 'CARD' ? '' : `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 px = dFdx(vP), py = dFdy(vP); float bf = 1. - smoothstep(BFAR * .6, BFAR, vViewPosition.z), hx = 0., hy = 0.; if (bf > 0.) { float h0 = hgt(vP); hx = (hgt(vP + px) - h0) * bf; hy = (hgt(vP + py) - h0) * bf; }
           vec3 gd = sign(dt) * (hx * r1 + hy * r2); normal = normalize(abs(dt) * normal - gd); }`}`)
       .replace('#include <fog_fragment>', FOG);
     if (type === 'CARD') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <opaque_fragment>', `{ float bk = pow(max(0., dot(normalize(-vViewPosition), uSunV)), 3.); outgoingLight += diffuseColor.rgb * uSunC * bk * .28; }\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => ['v2', type, sway, bend].join();
+  m.customProgramCacheKey = () => ['v3', type, sway, bend].join();
   return m;
 }
 export function shader(o) { // 물, 용암, 폭포, 무지개 같은 특수 재질

@@ -17,7 +17,7 @@ const riders = [0, 1].map(i => ({ i, on: i === 0, x: 0, v: 0, steer: 0, input: 0
 
 // ---------- 화면
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-let ratio = Math.min(devicePixelRatio || 1, Q.has('lo') ? 1 : Math.min(1.5, Math.sqrt(2.8e6 / (innerWidth * innerHeight))));
+let ratio = Math.min(devicePixelRatio || 1, Q.has('lo') ? 1 : Math.min(1.5, Math.sqrt(2.3e6 / (innerWidth * innerHeight))));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.NoToneMapping; $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#fff', 40, 320);
@@ -76,7 +76,7 @@ function fxStep(dt) { fxs.forEach((f, i) => { if (f.t > 0) { f.t -= dt; f.vy -= 
 const splash = (x, z, n, v = 0) => { burst(x, .15, z, n, ['#e8f6f7', '#bfe3e8', '#ffffff'], 4, 8, .75, v); burst(x, .2, z, Math.ceil(n / 5), ['#dcecee'], 2.4, 3, 1.1, v, { dust: 1, a: .8 }); };
 
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); comp.setPixelRatio(ratio); comp.setSize(innerWidth, innerHeight); }
-addEventListener('resize', () => { ratio = Math.min(ratio, Math.sqrt(2.8e6 / (innerWidth * innerHeight))); resize(); }); resize();
+addEventListener('resize', () => { ratio = Math.min(ratio, Math.sqrt(2.3e6 / (innerWidth * innerHeight))); resize(); }); resize();
 
 // ---------- 핸드폰 연결
 let code = Q.get('code') || sessionStorage.dinoCode; if (!/^[A-Z2-9]{5}$/.test(code || '')) code = Array.from(crypto.getRandomValues(new Uint8Array(5)), v => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[v % 31]).join('');
@@ -224,7 +224,7 @@ function update(dt, T) {
   }
   if (nameT > 0 && (nameT -= dt) <= 0) $('name').className = '';
   course.eggs.forEach(e => { if (Math.abs(e.s - s) < 140) { e.g.position.y = eggY(e.s, riders[0]) + Math.sin(T * 3 + e.s) * .15; e.g.rotation.y = T * 1.5 + e.s; } });
-  for (const q of course.secs) { q.visible = q.userData.s1 > s - 12 && q.userData.s0 < s + 330; if (q.visible) for (const c of q.children) if (c.userData.near) c.visible = q.userData.s0 < s + c.userData.near; }
+  for (const q of course.secs) { q.visible = q.userData.s1 > s - 12 && q.userData.s0 < s + 330; if (!q.visible) continue; const d = q.userData.s0 - s; for (const c of q.children) { const u = c.userData; if (!u.inst) continue; if (u.near) c.visible = d < u.near; c.castShadow = u.cast && d < 78; const g = d > 62 && u.hi.userData.low || u.hi; if (c.geometry !== g) c.geometry = g; } }
   if (phase === 'end' && Math.random() < dt * 5) burst((Math.random() - .5) * 16, 5 + Math.random() * 4, -LEN - 12, 18, ['#ff6b6b', '#ffe066', '#4dabf7', '#69db7c', '#fff'], 6, 6, 1.6);
   if (w[3] > .4 && Math.random() < dt * 14) burst((Math.random() - .5) * 40, .5, -s - 10 - Math.random() * 40, 1, ['#ffb04a', '#ff7a1f'], 1, 9, .5, 0, { glow: 5, life: 2 });
   fxStep(dt); tick();
