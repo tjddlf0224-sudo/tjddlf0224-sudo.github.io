@@ -116,14 +116,14 @@ const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), UP = new THREE.Vect
 const item = (x, y, z, k, R = rs) => { const a = new Float32Array(19); m4.compose(v3.set(x, y, z), qt.setFromAxisAngle(UP, R(0, 6.28)), s3.set(k, k * R(.88, 1.15), k)).toArray(a); const j = R(.76, 1.16), h = R(-.09, .09); a[16] = j * (1 + h); a[17] = j; a[18] = j * (1 - h); return a; };
 const plant = (key, x, y, z, k) => { const i = Math.floor((x + HALF) / BC), j = Math.floor((z + HALF) / BC), B = bucket[key] ||= new Map(), q = j * BN + i; let L = B.get(q); if (!L) B.set(q, L = []); L.push(item(x, y, z, k)); };
 const slope = (x, z) => Math.hypot(ground(x + 3, z) - ground(x - 3, z), ground(x, z + 3) - ground(x, z - 3)) / 6;
-const wood = (x, z) => ss(.4, .56, fbm(x * .006 + 11, z * .006)), open = (b, x, z) => (1 - ss(.1, .5, b.can)) * (1 - ss(.05, .3, b.vol)) * (1 - b.flow * .93) * (1 - ss(.35, .75, b.snow)) * (Math.hypot(x, z - 250) < 70 ? .1 : 1);
+const wood = (x, z) => ss(.4, .56, fbm(x * .006 + 11, z * .006)), open = (b, x, z) => ss(42, 85, b.dr) * (1 - ss(.1, .5, b.can)) * (1 - ss(.05, .3, b.vol)) * (1 - b.flow * .93) * (1 - ss(.35, .75, b.snow)) * (Math.hypot(x, z - 250) < 70 ? .1 : 1);
 // 숲 위에서는 나무 꼭대기만큼 높이 떠서 난다
 export const canopyAt = (x, z) => { const y = ground(x, z); return y < 4 ? 0 : 17 * ss(.12, .6, wood(x, z) * open(biome(x, z), x, z)); };
 export function bakePlants() {
   const put = (key, n, f) => { for (let i = 0; i < n; i++) { const r = Math.sqrt(rs()) * 1240, a = rs(0, 6.2832), x = Math.cos(a) * r, z = Math.sin(a) * r, y = ground(x, z); if (y < 2.2) continue; const k = f(x, z, y, biome(x, z), slope(x, z)); if (k) plant(key, x, y - .15 * k, z, k); } };
   put('tree', 26000, (x, z, y, b, s) => y > 4 && s < .55 && rs() < (.1 + wood(x, z) * .9) * open(b, x, z) && rs(1.0, 2.1));
   put('tall', 15000, (x, z, y, b, s) => y > 6 && s < .5 && rs() < wood(x, z) * open(b, x, z) && rs(1.0, 1.9));
-  put('palm', 26000, (x, z, y, b, s) => y < 11 && s < .5 && rs() < (1 - b.can * .75) * (1 - b.vol) * (.12 + ss(7, 3, y) * .4) && rs(1.0, 1.9));
+  put('palm', 26000, (x, z, y, b, s) => y < 11 && s < .5 && rs() < (1 - b.can * .75) * (1 - b.vol) * ss(26, 60, b.dr) * (.12 + ss(7, 3, y) * .4) && rs(1.0, 1.9));
   put('bush', 9000, (x, z, y, b, s) => y > 4 && s < .6 && rs() < (.3 + wood(x, z) * .4) * open(b, x, z) && rs(.9, 2.2));
   put('rockG', 5000, (x, z, y, b, s) => rs() < (.16 + ss(.3, .8, s) * .5 + b.lag * .4) * (1 - b.can) * (1 - b.vol) && Math.pow(rs(), 2) * 4 + .6);
   put('rockO', 9000, (x, z, y, b, s) => b.can > .5 && s < .8 && rs() < .45 && Math.pow(rs(), 2) * 4 + .5);
