@@ -1,9 +1,10 @@
+import VOICE from './voice.json';
 // 음악과 효과음은 여기서 합성하고, 공룡 울음은 snd 폴더의 녹음을 쓴다
 let ac, out, wet, music, windG, noiseBuf, koVoice, nextBeat = 0, beat = 0, playing = false, mood = 0;
 export function unlock() {
   if (ac) { ac.resume(); return; }
   ac = new (window.AudioContext || window.webkitAudioContext)();
-  out = ac.createDynamicsCompressor(); wet = ac.createBiquadFilter(); wet.type = 'lowpass'; wet.frequency.value = 20000; wet.Q.value = .4; out.connect(wet).connect(ac.destination); voices();
+  out = ac.createDynamicsCompressor(); wet = ac.createBiquadFilter(); wet.type = 'lowpass'; wet.frequency.value = 20000; wet.Q.value = .4; out.connect(wet).connect(ac.destination); voices(); fetchVoices();
   music = ac.createGain(); music.gain.value = .5; music.connect(out);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -34,12 +35,21 @@ export const sfx = {
 };
 let pri = 0;
 // p: 1 수 세기, 2 공룡 소개, 3 질문과 대답. 높은 쪽이 낮은 쪽을 끊는다.
+let line = null; const VC = {}, FILE = VOICE;
+const ver = () => document.querySelector('script[src*="tv.js"]').src.split('?')[1] || '';
+const clip = t => VC[t] ||= fetch(`voice/${FILE[t]}.mp3?${ver()}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(b => VC[t] = b).catch(() => { delete VC[t]; });
+async function fetchVoices() { const T = Object.keys(FILE); for (let i = 0; i < T.length; i += 6) await Promise.all(T.slice(i, i + 6).map(clip)); }
+function hush1() { if (line) { for (const s of line.L) { s.onended = null; try { s.stop(); } catch {} } line = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }
+// text 는 문장 하나, 또는 이어 읽을 조각들
 export function say(text, p = 1) {
-  if (!ac || !window.speechSynthesis) return true;
-  if (speechSynthesis.speaking || speechSynthesis.pending) { if (p < pri) return false; speechSynthesis.cancel(); }
-  const u = new SpeechSynthesisUtterance(text); if (koVoice) u.voice = koVoice; u.lang = 'ko-KR'; u.rate = p === 1 ? 1.15 : .92; u.pitch = 1.15; pri = p;
-  music.gain.setTargetAtTime(.22, ac.currentTime, .08); u.onend = () => { if (pri === p) pri = 0; music.gain.setTargetAtTime(.5, ac.currentTime, .3); };
-  speechSynthesis.speak(u); say.last = u; return true;
+  if (!ac) return true; const T = Array.isArray(text) ? text : [text], busy = line || (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending));
+  if (busy) { if (p < pri) return false; hush1(); } const done = () => { if (pri === p) pri = 0; music.gain.setTargetAtTime(.5, ac.currentTime, .3); }; pri = p;
+  if (T.every(t => VC[t] instanceof AudioBuffer)) {
+    let t = ac.currentTime + .03; const me = line = { L: [] }; T.forEach((q, i) => { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = VC[q]; g.gain.value = 1.15; s.connect(g).connect(ac.destination); s.start(t); t += s.buffer.duration + .1; me.L.push(s); if (i === T.length - 1) s.onended = () => { if (line === me) { line = null; done(); } }; });
+    music.gain.setTargetAtTime(.2, ac.currentTime, .08); return true;
+  }
+  if (!window.speechSynthesis) { pri = 0; return true; } const u = new SpeechSynthesisUtterance(T.join(' ')); if (koVoice) u.voice = koVoice; u.lang = 'ko-KR'; u.rate = p === 1 ? 1.15 : .92; u.pitch = 1.15;
+  music.gain.setTargetAtTime(.22, ac.currentTime, .08); u.onend = done; speechSynthesis.speak(u); say.last = u; return true;
 }
 export function setMusic(on, m = 0) { playing = on; mood = m; if (ac && on && nextBeat < ac.currentTime) nextBeat = ac.currentTime + .1; if (windG) windG.gain.setTargetAtTime(on ? .05 : 0, ac.currentTime, .6); }
 // 8마디 모험 행진곡
@@ -67,7 +77,7 @@ export function cry(k, v = 1, rate = 1) {
   const s = ac.createBufferSource(), g = ac.createGain(), L = VO[k]; s.buffer = L[Math.floor(Math.random() * L.length)]; s.playbackRate.value = rate * (.94 + Math.random() * .12); g.gain.value = v; s.connect(g).connect(out); s.start(); music.gain.setTargetAtTime(.3, t, .05); music.gain.setTargetAtTime(.5, t + s.buffer.duration, .4); return true;
 }
 // 티라노가 울면 음악과 다른 공룡이 숨을 죽인다
-export const talking = () => !!window.speechSynthesis && speechSynthesis.speaking;
+export const talking = () => !!line || (!!window.speechSynthesis && speechSynthesis.speaking);
 export function king(v = 1, rate = 1) {
   if (!ac || !VO.king) return false; const t = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(), L = VO.king; king.n = ((king.n ?? -1) + 1) % L.length; s.buffer = L[king.n]; s.playbackRate.value = rate; g.gain.value = v; s.connect(g).connect(out); s.start(); const d = s.buffer.duration / rate; hush = t + d * .75;
   music.gain.cancelScheduledValues(t); music.gain.setTargetAtTime(.05, t, .12); music.gain.setTargetAtTime(.5, t + d * .8, .9); return true;

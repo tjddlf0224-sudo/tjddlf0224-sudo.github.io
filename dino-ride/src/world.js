@@ -175,20 +175,25 @@ function fill(ms, n, a) { for (const m of ms) { m.instanceMatrix.array.set(a.sub
 const commit = (ms, n) => { for (const m of ms) { m.count = n; m.visible = n > 0; for (const [A, k] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { A.clearUpdateRanges(); A.addUpdateRange(0, n * k); A.needsUpdate = true; } } };
 // 보는 사람(eyes: {x,y,z,fx,fz}) 둘레만 채운다
 const WETS = new Set(['coralA', 'coralB', 'coralC', 'fan', 'kelp', 'shell']);
-export function refill(eyes) {
-  const sub = eyes.some(e => e.y < 14);
-  for (const p of pools) {
-    if (WETS.has(p.key) && !sub) { if (p.ms[0].count) commit(p.ms, 0); continue; }
-    let n = 0; const B = bucket[p.key]; if (B) for (const [q, L] of B) {
+// 한꺼번에 하면 멈칫하므로 종류별로 나눠 프레임마다 조금씩 한다. full 이면 한 번에 다 한다
+let turn = 0, keysP = null, lawnSig = '';
+export function refill(eyes, full) {
+  const sub = eyes.some(e => e.y < 14); keysP ||= [...new Set(pools.map(p => p.key))].map(k => pools.filter(p => p.key === k)); const N = keysP.length + 1, todo = []; if (full) { todo.push(...pools); } else for (let i = 0; i < 2; i++) { const k = turn++ % N; if (k < keysP.length) todo.push(...keysP[k]); }
+  for (const p of todo) {
+    if (WETS.has(p.key) && !sub) { if (p.ms[0].count) commit(p.ms, 0); p.n = 0; p.sig = 0; continue; }
+    let n = 0, sig = 0; const B = bucket[p.key]; if (B) for (const [q, L] of B) {
       const cx = (q % BN + .5) * BC - HALF, cz = (Math.floor(q / BN) + .5) * BC - HALF; let ok = 0; for (const e of eyes) { const d = Math.hypot(cx - e.x, cz - e.z); if (d < p.b + 85 && (d < 200 || (cx - e.x) * e.fx + (cz - e.z) * e.fz > d * .45 - 110)) ok = 1; } if (!ok) continue;
-      for (const a of L) { let d = 1e9; for (const e of eyes) { const dx = a[12] - e.x, dy = a[13] - e.y, dz = a[14] - e.z, k = Math.sqrt(dx * dx + dy * dy + dz * dz); if (k < d && (k < 70 || dx * e.fx + dz * e.fz > k * .4 - 60)) d = k; } if (d >= p.a && d < p.b && n < p.cap) fill(p.ms, n++, a); }
+      for (const a of L) { let d = 1e9; for (const e of eyes) { const dx = a[12] - e.x, dy = a[13] - e.y, dz = a[14] - e.z, k = Math.sqrt(dx * dx + dy * dy + dz * dz); if (k < d && (k < 70 || dx * e.fx + dz * e.fz > k * .4 - 60)) d = k; } if (d >= p.a && d < p.b && n < p.cap) { fill(p.ms, n++, a); sig = (Math.imul(sig, 31) + a[12] * 97 + a[14] * 13) | 0; } }
     }
-    commit(p.ms, n);
+    if (n !== p.n || sig !== p.sig) { p.n = n; p.sig = sig; commit(p.ms, n); }
   }
-  const L = new Set(); for (const e of eyes) if (e.y - ground(e.x, e.z) < 88) for (let i = Math.floor((e.x - 88) / GC); i <= (e.x + 88) / GC; i++) for (let j = Math.floor((e.z - 88) / GC); j <= (e.z + 88) / GC; j++) { const dx = (i + .5) * GC - e.x, dz = (j + .5) * GC - e.z, d = Math.hypot(dx, dz); if (d < 100 && (d < 40 || dx * e.fx + dz * e.fz > d * .4 - 22)) L.add(patchAt(i, j)); }
+  if (!full && turn % 3) return;
+  const L = new Set(), want = []; for (const e of eyes) if (e.y - ground(e.x, e.z) < 88) for (let i = Math.floor((e.x - 88) / GC); i <= (e.x + 88) / GC; i++) for (let j = Math.floor((e.z - 88) / GC); j <= (e.z + 88) / GC; j++) { const dx = (i + .5) * GC - e.x, dz = (j + .5) * GC - e.z, d = Math.hypot(dx, dz); if (d < 100 && (d < 40 || dx * e.fx + dz * e.fz > d * .4 - 22)) want.push([d, i, j]); }
+  want.sort((a, b) => a[0] - b[0]); let made = 0, S = ''; for (const [, i, j] of want) { const id = i * 4096 + j; if (!patch.has(id) && !full && made++ >= 1) continue; L.add(patchAt(i, j)); S += id + ','; }
+  if (S === lawnSig) return; lawnSig = S;
   for (const k in lawn) { let n = 0; const q = lawn[k]; for (const p of L) for (const a of p[k]) if (n < q.cap) fill(q.ms, n++, a); commit(q.ms, n); }
 }
-export function lod(eyes) { const sub = eyes.some(e => e.y < 14); for (const m of chunks) { const u = m.userData; let d = 1e9; for (const e of eyes) d = Math.min(d, Math.hypot(u.x - e.x, u.z - e.z, Math.max(0, e.y - u.y))); const k = d < 190 ? 0 : d < 420 ? 1 : d < 900 ? 2 : 3; if (m.geometry !== u.gs[k]) m.geometry = u.gs[k]; m.castShadow = k < 2; if (u.deep) m.visible = sub && d < 420; } }
+export function lod(eyes, full) { const sub = eyes.some(e => e.y < 14); let up = 0; for (const m of chunks) { const u = m.userData; let d = 1e9; for (const e of eyes) d = Math.min(d, Math.hypot(u.x - e.x, u.z - e.z, Math.max(0, e.y - u.y))); const k = d < 190 ? 0 : d < 420 ? 1 : d < 900 ? 2 : 3; if (m.geometry !== u.gs[k] && (full || (u.seen ||= {})[k] || up++ < 1)) { m.geometry = u.gs[k]; (u.seen ||= {})[k] = 1; } m.castShadow = k < 2; if (u.deep) m.visible = sub && d < 420; } }
 
 // ---------- 구름: 부드러운 덩어리를 뒤에서 앞으로 겹쳐 그린다
 export const clouds = []; let CP, cm, order, keyz;
@@ -211,7 +216,7 @@ export function makeClouds() {
 }
 export const under = v => { WATER.uniforms.uSub.value = v ? 1 : 0; cm.visible = !v; for (const e of dry) e.visible = !v; };
 const dry = [];
-export function sortClouds(p) { const n = CP.length; for (let i = 0; i < n; i++) { const c = CP[i]; keyz[i] = (c[0] - p.x) ** 2 + (c[1] - p.y) ** 2 + (c[2] - p.z) ** 2; } order.sort((a, b) => keyz[b] - keyz[a]); const A = cm.geometry.attributes.iA, B = cm.geometry.attributes.iB; for (let i = 0; i < n; i++) { const c = CP[order[i]]; A.array.set([c[0], c[1], c[2], c[3]], i * 4); B.array[i * 2] = c[4]; B.array[i * 2 + 1] = c[5]; } A.needsUpdate = B.needsUpdate = true; }
+export function sortClouds(p) { const n = CP.length; for (let i = 0; i < n; i++) { const c = CP[i]; keyz[i] = (c[0] - p.x) ** 2 + (c[1] - p.y) ** 2 + (c[2] - p.z) ** 2; } order.sort((a, b) => keyz[b] - keyz[a]); const A = cm.geometry.attributes.iA, B = cm.geometry.attributes.iB; for (let i = 0; i < n; i++) { const c = CP[order[i]], a = A.array, k = i * 4; a[k] = c[0]; a[k + 1] = c[1]; a[k + 2] = c[2]; a[k + 3] = c[3]; B.array[i * 2] = c[4]; B.array[i * 2 + 1] = c[5]; } A.needsUpdate = B.needsUpdate = true; }
 export function inCloud(p) { let d = 0; for (const c of clouds) { const dx = (p.x - c.x) / c.r, dz = (p.z - c.z) / c.r; if (Math.abs(dx) > 1.2 || Math.abs(dz) > 1.2) continue; const dy = (p.y - c.y - c.h * c.r * .3) / (c.r * c.h * 1.05); d += Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy + dz * dz)); } return Math.min(1, d * 1.7); }
 
 export function makeNest() { const nest = new THREE.Group();
