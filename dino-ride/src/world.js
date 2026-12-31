@@ -144,7 +144,8 @@ const slope = (x, z) => Math.hypot(ground(x + 3, z) - ground(x - 3, z), ground(x
 const wood = (x, z) => ss(.4, .56, fbm(x * .006 + 11, z * .006)), open = (b, x, z) => ss(42, 85, b.dr) * (1 - ss(.1, .5, b.can)) * (1 - ss(.05, .3, b.vol)) * (1 - b.flow * .93) * (1 - ss(.35, .75, b.snow)) * (Math.hypot(x, z - 250) < 70 ? .1 : 1) * roomy(x, z);
 // 숲 위에서는 나무 꼭대기만큼 높이 떠서 난다
 export const canopyAt = (x, z) => { const y = ground(x, z); return y < 4 ? 0 : 17 * ss(.12, .6, wood(x, z) * open(biome(x, z), x, z)); };
-export function bakePlants() {
+export function bakePlants(feed = []) {
+  for (const [x, z, k] of feed) plant('tall', x, ground(x, z) - .1, z, k);
   const put = (key, n, f) => { for (let i = 0; i < n; i++) { const r = Math.sqrt(rs()) * 1240, a = rs(0, 6.2832), x = Math.cos(a) * r, z = Math.sin(a) * r, y = ground(x, z); if (y < 2.2) continue; const k = f(x, z, y, biome(x, z), slope(x, z)); if (k) plant(key, x, y - .15 * k, z, k); } };
   put('tree', 26000, (x, z, y, b, s) => y > 4 && s < .55 && rs() < (.07 + wood(x, z) * .62) * open(b, x, z) && rs(1.0, 2.1));
   put('tall', 15000, (x, z, y, b, s) => y > 6 && s < .5 && rs() < wood(x, z) * open(b, x, z) && rs(1.0, 1.9));

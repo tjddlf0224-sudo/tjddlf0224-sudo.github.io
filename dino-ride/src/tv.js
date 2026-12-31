@@ -6,7 +6,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { U, TEX } from './gfx.js';
 import { makeMount, growAll, grown, NAMES } from './beast.js';
-import { INFO, packs, dinos, hooks, claim, settle, live as herd, shout, scatter } from './life.js';
+import { FEED, INFO, packs, dinos, hooks, claim, settle, live as herd, shout, scatter } from './life.js';
 import * as H from './hangul.js';
 import { ZONE, SPLASH, CHASE, SAFE } from './lines.js';
 import { tags, portrait } from './tags.js';
@@ -68,7 +68,7 @@ const fx = new THREE.Mesh(fxG, new THREE.ShaderMaterial({ transparent: true, dep
 for (let i = 0; i < FXN; i++) fxs.push({ t: 0 }); fx.frustumCulled = false; fx.renderOrder = 5; scene.add(fx);
 const TC = new THREE.Color();
 // dust 가 1이면 먼지·물보라처럼 퍼지는 연기, glow 는 밝기
-function burst(x, y, z, n, colors, pw = 5, up = 5, size = 1, V = null, o = {}) { for (let i = 0; i < n; i++) { const f = fxs[fxi]; TC.set(colors[i % colors.length]).multiplyScalar(o.glow || 1); Object.assign(f, { T: (.5 + Math.random() * .6) * (o.life || 1), x: x + (Math.random() - .5), y, z, vx: (Math.random() - .5) * pw * 2, vy: Math.random() * up + (o.dust ? .3 : 1), vz: (Math.random() - .5) * pw * 2, k: size * (.13 + Math.random() * .2) * (o.dust ? 7 : 1), g: o.rise ? -3 : o.dust ? 1 : 11, dust: o.dust, r: TC.r, gg: TC.g, b: TC.b, a: o.a || 1 }); if (V) { f.vx += V.x; f.vy += V.y; f.vz += V.z; } f.t = f.T; fxi = (fxi + 1) % FXN; } }
+function burst(x, y, z, n, colors, pw = 5, up = 5, size = 1, V = null, o = {}) { for (let i = 0; i < n; i++) { const f = fxs[fxi]; TC.set(colors[i % colors.length]).multiplyScalar(o.glow || 1); Object.assign(f, { T: (.5 + Math.random() * .6) * (o.life || 1), x: x + (Math.random() - .5), y, z, vx: (Math.random() - .5) * pw * 2, vy: Math.random() * up + (o.dust ? .3 : 1), vz: (Math.random() - .5) * pw * 2, k: size * (.13 + Math.random() * .2) * (o.dust ? 7 : 1), g: o.rise ? -3 : o.dust ? 1 : o.soft ? 1.8 : 11, dust: o.dust, r: TC.r, gg: TC.g, b: TC.b, a: o.a || 1 }); if (V) { f.vx += V.x; f.vy += V.y; f.vz += V.z; } f.t = f.T; fxi = (fxi + 1) % FXN; } }
 function fxStep(dt) { fxs.forEach((f, i) => { if (f.t > 0) { f.t -= dt; f.vy -= f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; const u = Math.max(0, f.t / f.T), k = f.k * (f.dust ? 1.7 - u : Math.min(1, u * 2.5)); fxA.setXYZW(i, f.x, f.y, f.z, k); fxC.setXYZW(i, f.r, f.gg, f.b, f.dust ? 1 + u * .55 * f.a : f.a * Math.min(1, u * 3)); } else fxA.setW(i, 0); }); fxA.needsUpdate = fxC.needsUpdate = true; }
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight); comp.setPixelRatio(ratio); comp.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth * ratio * .5, innerHeight * ratio * .5); }
 addEventListener('resize', () => { ratio = Math.min(ratio, Math.sqrt(2.3e6 / (innerWidth * innerHeight))); resize(); }); resize();
@@ -153,6 +153,7 @@ hooks.dare = (P, on) => phase === 'ride' && !H.study.on && (on || (!bow && nameT
 hooks.chase = (P, r, n) => { if (n) say(CHASE[P.tag = 1 - (P.tag ?? 1)], 3); else if (clock - kingT > 6) kingRoar(P, 1); };
 hooks.safe = (P, r, D) => { if (phase === 'ride' && !H.study.on && r.on) say(SAFE[P.tag ?? 0], 2); };
 hooks.cry = (P, d, big) => { if (P.name === KING && big && !d.kid) return kingRoar(P, 1); if (phase === 'ride') cry(INFO[P.name].cry, near(P) * (big ? 1 : .55) * (H.study.on ? .4 : 1), INFO[P.name].pit * (d.kid ? 1.5 : 1)); };
+hooks.leaf = (x, y, z, n) => burst(x, y, z, n, ['#7da33c', '#5f8a2e', '#a5bd4e'], 2.5, .5, 2.2, null, { life: 3.4, soft: 1 });
 hooks.splash = (x, z, v) => { burst(x, .4, z, 14, ['#e8f6f7', '#ffffff'], 4, 9, 3); if (phase === 'ride') { let d = 1e9; for (const r of riders) if (r.on) d = Math.min(d, Math.hypot(x - r.p.x, z - r.p.z)); if (d < 130) sfx.splash(.35 * (1 - d / 130)); } };
 hooks.thud = (P, d, k = 1) => { if (P.near > 190) return; if (phase === 'ride') sfx.thud(near(P) * .7 * k); if (k > 1) for (const r of riders) if (r.prey === P) r.quake = Math.max(r.quake || 0, .3 * (1 - W.ss(25, 110, P.near))); burst(d.g.position.x, d.g.position.y + 4, d.g.position.z, 8, ['#e8d9b4'], 3, 3, 3, null, { dust: 1, a: .5 }); };
 
@@ -202,7 +203,7 @@ function fly(r, dt) {
   { const e = p.y + 4.15; if (Math.abs(e) < 2.2 && floorAt(p.x, p.z) < -9) p.y += (Math.abs(r.pitch) > .06 ? Math.sign(r.pitch) : r.sub ? -1 : 1) * dt * 7; }
   p.y = clamp(p.y, W.DEEP, W.CEIL); { const s = p.y < -4.15 ? 1 : 0; if (s !== r.sub) { r.sub = s; if (phase !== 'title') sfx.splash(.8); burst(p.x + sx * 8, .5, p.z + sz * 8, 60, ['#e8f6f7', '#ffffff', '#bfeef2'], 9, 14, 5, r.vel.clone().multiplyScalar(.6)); if (s && phase === 'ride' && r.idle < 90 && !(clock - (been.sub ?? -999) < 90)) { if (!H.study.on) say(SPLASH[been.sub === undefined ? 0 : 1], 2); been.sub = clock; nameT = Math.min(nameT, -3); } } }
   if (r.sub && Math.random() < dt * 14) burst(p.x + sx * 6 + (Math.random() - .5) * 9, p.y - 1 + Math.random() * 4, p.z + sz * 6 + (Math.random() - .5) * 9, 1, ['#d8fbff'], .7, 2, 2.2, null, { rise: 1, a: .75, life: 2.6 });
-  if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); const P = shout(p); if (P) setTimeout(() => { const d = P.m.find(d => d.g.visible); if (d) hooks.cry(P, d, 1); }, 750); } } r.roar = Math.max(0, r.roar - dt * 1.3); r.quake = Math.max(0, (r.quake || 0) - dt * .4);
+  if (r.want) { r.want = 0; r.idle = 0; if (r.roar < .25 && phase === 'ride') { r.roar = 1; r.boost = 1.5; sfx.roar(); const P = shout(p, r); if (P) setTimeout(() => { const d = P.m.find(d => d.g.visible); if (d) hooks.cry(P, d, 1); }, 750); } } r.roar = Math.max(0, r.roar - dt * 1.3); r.quake = Math.max(0, (r.quake || 0) - dt * .4);
   const c = W.inCloud(p); if (c > .12 && r.cloud <= .12 && phase === 'ride') sfx.puff(); r.cloud = c;
   if (c > .1 && Math.random() < dt * 26) { const f = fwd(r); burst(p.x + f.x * 30 + (Math.random() - .5) * 26, p.y + f.y * 30 + (Math.random() - .3) * 16, p.z + f.z * 30 + (Math.random() - .5) * 26, 1, ['#ffffff'], 1, 1, 6, null, { dust: 1, a: .8, life: 1.5 }); }
   if (p.y < 13 && p.y > -1 && ground(p.x, p.z) < 0 && Math.random() < dt * 40) burst(p.x + (Math.random() - .5) * 5, .4, p.z, 3, ['#e8f6f7', '#ffffff'], 3, 6, 1.6, r.vel.clone().multiplyScalar(.5)); // 물 위를 스치면 물보라
@@ -292,7 +293,7 @@ if (Q.has('debug') || Q.has('hold')) window.G = { get ready() { return ready; },
 document.fonts && document.fonts.load('40px Jua', '가').catch(() => {});
 (async () => { // 섬과 공룡을 하나씩 빚는 동안 진행 막대를 보여 준다
   growAll();
-  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), () => H.setup(scene, burst, quake, i => { const p = live().find(p => p.slot === i); if (p) p.rtc.send({ k: 'buzz' }); }), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); }), ...warmUp()];
+  const jobs = [...Array.from({ length: W.rows }, (_, i) => () => W.bakeRows(i)), ...Array.from({ length: W.CN }, (_, i) => () => W.bakeChunks(i)), ...W.warm, () => claim(), () => W.bakePlants(FEED), () => W.makePools(), () => scene.add(W.terrain, W.makeClouds()), () => scene.add(W.makeExtras()), () => { crater = ground(...W.VOLC); }, ...NAMES.map(n => () => grown(n)), () => settle(scene), () => H.setup(scene, burst, quake, i => { const p = live().find(p => p.slot === i); if (p) p.rtc.send({ k: 'buzz' }); }), ...riders.map(r => () => { r.mount = makeMount('fly', COLORS[r.i]); r.rig.add(r.mount); scene.add(r.rig); }), ...warmUp()];
   for (let i = 0; i < jobs.length; i++) { const t0 = performance.now(); await jobs[i](); if (Q.has("prof")) (window.PROF ||= []).push([String(jobs[i]).slice(6, 30), Math.round(performance.now() - t0)]); $('load').firstElementChild.style.transform = `scaleX(${(i + 1) / jobs.length})`; if (i % 3 === 0) await new Promise(r => setTimeout(r)); }
   title(); $('load').remove(); ready = true; requestAnimationFrame(loop);
 })();
