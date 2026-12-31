@@ -31,8 +31,9 @@ export const FOG = `
   #endif`;
 const TYPES = {
   SKIN: `vec4 a = tri(vP * uSc), b = tri(vP * uSc * 2.9), c = tri(vP * uSc * .42); gW = c.r; gS = vSk.x; gT = smoothstep(.72, 1., c.g) * smoothstep(.7, .8, c.a) * (1. - vSk.y) * (1. - vSk.z * .6) * smoothstep(.06, .2, vSk.z) * .022 / uSc; { float gs = length(vec2(dFdx(vSk.x), dFdy(vSk.x))) / max(1e-6, length(vec2(length(dFdx(vP)), length(dFdy(vP))))); gF = vSk.z * (1. - smoothstep(1.3, 2.4, gs)); }
+    float mw = fwidth(vMk.w) * .6 + .035, mk = vMk.w < -5. ? 0. : smoothstep(-mw, mw, vMk.w + (c.r - .5) * .42 + (a.r - .5) * .2); diffuseColor.rgb = mix(diffuseColor.rgb, vMk.rgb, mk * .95);
     float far = smoothstep(26., 70., vViewPosition.z), sz = smoothstep(.38, .62, c.r + (.5 - vSk.z) * .22), cr = smoothstep(.0, .5, mix(b.g, a.g, sz)), tb = smoothstep(.78, .93, c.g) * smoothstep(.7, .8, c.a) * (1. - vSk.y) * (1. - vSk.z * .6) * smoothstep(.06, .2, vSk.z), fo = folds(gS), sc = scute(gS) * vSk.y;
-    diffuseColor.rgb *= mix(mix(.74, 1.06, cr) * (.88 + a.a * .22), 1., far * .6) * (.8 + c.r * .42) * (1. - fo * .36) * (1. - sc * .4); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.32 + .02, tb * .75);
+    diffuseColor.rgb *= mix(mix(.74, 1.06, cr) * (.88 + a.a * .22), 1., far * .6) * (.8 + c.r * .42) * (1. - fo * .36) * (1. - sc * .4); diffuseColor.rgb = mix(diffuseColor.rgb, vMk.w < -5. ? vMk.rgb * 1.25 : diffuseColor.rgb * 1.22 + .012, tb * (vMk.w < -5. ? .75 * smoothstep(.79, .82, c.a) : .5));
     diffuseColor.rgb *= vec3(1.05, 1., .93) + (b.r - .5) * vec3(.16, .1, .02);
     diffuseColor.rgb *= mix(.66, 1., smoothstep(.04, .4, abs(dot(normalize(vNormal), normalize(vViewPosition))))) * 1.2; diffuseColor.rgb = max(vec3(0.), mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), diffuseColor.rgb, 1.14));
     rgh = mix(.9, .62, cr * (1. - fo)) + (b.b - .5) * .16;`,
@@ -65,10 +66,10 @@ export function mat(type, o = {}) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, { uSc: { value: scale }, uMoss: { value: col(mossC) }, uMossK: { value: moss } });
     const G = type === 'GROUND';
-    s.vertexShader = `varying vec3 vP, vNo; varying float vSd; ${type === 'SKIN' ? 'attribute vec3 aSk; varying vec3 vSk;' : ''} uniform vec2 uBend; uniform float uCamZ, uTime;
+    s.vertexShader = `varying vec3 vP, vNo; varying float vSd; ${type === 'SKIN' ? 'attribute vec3 aSk; varying vec3 vSk; attribute vec4 aMk; varying vec4 vMk;' : ''} uniform vec2 uBend; uniform float uCamZ, uTime;
       ${G ? 'attribute vec4 aMix; attribute vec3 aRock; varying vec4 vMix; varying vec3 vRock;' : ''}
       ` + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        vP = position; vNo = normal; vSd = 0.; ${type === 'SKIN' ? 'vSk = aSk;' : ''}
+        vP = position; vNo = normal; vSd = 0.; ${type === 'SKIN' ? 'vSk = aSk; vMk = aMk; if (aMk.r + aMk.g + aMk.b <= 0.) vMk.w = -2.;' : ''}
         ${G ? 'vMix = aMix; vRock = aRock;' : ''}
         ${type === 'FISH' ? `{ float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .5; transformed.x += sin(uTime * 7. + ph * .02 + float(gl_InstanceID) * 1.7 - position.z * 2.2) * .13 * (position.z + 1.1); }` : ''}
         ${type === 'EGG' ? 'vSd = modelMatrix[3].z * .137;' : ''}
@@ -88,7 +89,7 @@ export function mat(type, o = {}) {
       vec3 tw;
       vec4 tri(vec3 p) { vec3 dx = dFdx(p), dy = dFdy(p); vec4 r = vec4(0.);
         if (tw.x > 0.) r += textureGrad(uN, p.zy, dx.zy, dy.zy) * tw.x; if (tw.y > 0.) r += textureGrad(uN, p.xz, dx.xz, dy.xz) * tw.y; if (tw.z > 0.) r += textureGrad(uN, p.xy, dx.xy, dy.xy) * tw.z; return r; }
-      ${type === 'SKIN' ? `varying vec3 vSk; float gS, gW, gF, gT; // 몸을 따라 가로로 접히는 주름과 배의 띠
+      ${type === 'SKIN' ? `varying vec3 vSk; varying vec4 vMk; float gS, gW, gF, gT; // 몸을 따라 가로로 접히는 주름과 배의 띠
       float gv(float p, float w) { return 1. - smoothstep(0., w, abs(fract(p) - .5)); }
       float folds(float s) { float br = smoothstep(.3, .62, fract(gW * 4.1 + s * .23)), p = s * 3.3 * uSc + gW * .75; return clamp((gv(p, .1) * (.35 + .65 * br) + gv(p * 2.7 + gW * .5, .16) * .5 * (1. - br * .6) + gv(p * 6.3 + gW * .8, .26) * .22) * gF, 0., 1.); }
       float scute(float s) { return 1. - smoothstep(0., .2, abs(fract(s * 4.2 * uSc + gW * .5) - .5)); }` : ''}
@@ -104,7 +105,7 @@ export function mat(type, o = {}) {
     if (type === 'CARD') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <opaque_fragment>', `{ float bk = pow(max(0., dot(normalize(-vViewPosition), uSunV)), 3.); outgoingLight += diffuseColor.rgb * uSunC * bk * .28; }\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => ['v13', type, sway, bend].join();
+  m.customProgramCacheKey = () => ['v14', type, sway, bend].join();
   return m;
 }
 export function shader(o) { // 물, 용암, 폭포, 무지개 같은 특수 재질
@@ -126,6 +127,9 @@ function leaf(x, px, py, len, wid, ang, h, s, l) { x.save(); x.translate(px, py)
 export const TEX = {
   leaves: canvasTex(512, 512, (x, w) => { for (let i = 0; i < 230; i++) { const a = rr(0, 6.28), r = Math.sqrt(Math.random()) * w * .4, z = i / 230; leaf(x, w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, rr(34, 62), rr(9, 15), a + rr(-1, 1), rr(84, 112), rr(45, 62), 15 + z * 20 + rr(-3, 4)); } }, '#3c5f22'),
   frond: canvasTex(256, 1024, (x, w, h) => { x.strokeStyle = '#8d8a45'; x.lineWidth = 7; x.beginPath(); x.moveTo(w / 2, h); x.lineTo(w / 2, 20); x.stroke(); for (let y = h - 90, i = 0; y > 12; y -= 10.5, i++) { const u = 1 - y / h, L = w * .52 * Math.sin(Math.PI * Math.min(1, u * .86 + .12)); for (const d of [-1, 1]) leaf(x, w / 2, y, L, 7.5, d > 0 ? -.72 + rr(-.07, .07) : Math.PI + .72 + rr(-.07, .07), rr(82, 104), rr(44, 58), rr(23, 34)); } }, '#4a6b26'),
+  blade: canvasTex(256, 768, (x, w, h) => { // 넓고 가장자리가 물결치는 야자 잎
+    const E = (d, u) => w * .47 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(u, .72) * .93 + .06)), .8) * (.84 + .16 * Math.abs(Math.sin(u * 17 + d))); const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, hsl(76, 58, 45)); g.addColorStop(.47, hsl(88, 52, 35)); g.addColorStop(.53, hsl(92, 52, 27)); g.addColorStop(1, hsl(80, 56, 38)); x.fillStyle = g; x.beginPath(); x.moveTo(w / 2, h); for (let i = 0; i <= 90; i++) x.lineTo(w / 2 + E(1, i / 90), h - i / 90 * (h - 8)); for (let i = 90; i >= 0; i--) x.lineTo(w / 2 - E(2, i / 90), h - i / 90 * (h - 8)); x.fill();
+    x.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 26; i++) for (const d of [-1, 1]) { const y = h - i * 29; x.strokeStyle = i % 2 ? hsl(96, 50, 22) : hsl(72, 60, 50); x.lineWidth = 3; x.beginPath(); x.moveTo(w / 2, y); x.quadraticCurveTo(w / 2 + d * w * .25, y - 26, w / 2 + d * w * .5, y - 82); x.stroke(); } x.strokeStyle = hsl(68, 62, 60); x.lineWidth = 9; x.beginPath(); x.moveTo(w / 2, h); x.lineTo(w / 2, 24); x.stroke(); x.globalCompositeOperation = 'source-over'; }, '#5d8128'),
   fern: canvasTex(256, 512, (x, w, h) => { x.strokeStyle = '#7c9440'; x.lineWidth = 4; x.beginPath(); x.moveTo(w / 2, h); x.lineTo(w / 2, 8); x.stroke(); for (let y = h - 34; y > 8; y -= 13) { const u = 1 - y / h, L = w * .47 * Math.pow(1 - u, .7) * Math.min(1, u * 7); for (const d of [-1, 1]) for (let k = 0; k < 7; k++) { const q = k / 7, a = d > 0 ? -.35 : Math.PI + .35; leaf(x, w / 2 + Math.cos(a) * L * q, y + Math.sin(a) * L * q, L * .26 * (1 - q * .5) + 4, 3.6, a + (k % 2 ? .8 : -.8), rr(86, 108), rr(48, 62), rr(26, 37)); } } }, '#55792c'),
   grass: canvasTex(512, 256, (x, w, h) => { for (let i = 0; i < 120; i++) { const z = i / 120, px = rr(w * .06, w * .94), H = rr(.45, .97) * h * (.75 + .25 * Math.sin(px / w * 3.14)), b = rr(-34, 34), g = x.createLinearGradient(0, h, 0, h - H), hu = rr(80, 98); g.addColorStop(0, hsl(hu, 56, 25 + z * 6)); g.addColorStop(1, hsl(hu - 8, 58, 34 + z * 15)); x.fillStyle = g; x.beginPath(); x.moveTo(px - 4, h); x.quadraticCurveTo(px - 2 + b * .2, h - H * .6, px + b, h - H); x.quadraticCurveTo(px + 4 + b * .25, h - H * .55, px + 4.5, h); x.fill(); } }, '#4c6a24'),
   flowers: canvasTex(512, 512, (x, w, h) => { const C = [['#fff', '#f7d23e'], ['#ff86ab', '#ffe39a'], ['#c79bff', '#ffe27a'], ['#ffd54a', '#e8902a']]; for (let i = 0; i < 26; i++) { const px = rr(w * .1, w * .9), H = rr(.4, .92) * h, b = rr(-24, 24), X = px + b, Y = h - H; x.strokeStyle = hsl(95, 45, rr(22, 34)); x.lineWidth = 3.5; x.beginPath(); x.moveTo(px, h); x.quadraticCurveTo(px, h - H * .5, X, Y); x.stroke(); leaf(x, px, h - H * .35, 40, 7, -.7, 95, 50, 28); const [p, c] = C[i % 4], r = rr(15, 24), n = 7; for (let k = 0; k < n; k++) { x.save(); x.translate(X, Y); x.rotate(k / n * 6.28); x.scale(1, .5); const g = x.createRadialGradient(r * .7, 0, 1, r * .7, 0, r * .75); g.addColorStop(0, '#fff'); g.addColorStop(.35, p); g.addColorStop(1, p); x.fillStyle = g; x.beginPath(); x.arc(r * .7, 0, r * .62, 0, 7); x.fill(); x.restore(); } x.fillStyle = c; x.beginPath(); x.arc(X, Y, r * .34, 0, 7); x.fill(); } }, '#5b7a34'),
