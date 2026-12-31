@@ -11,8 +11,8 @@ export const LOOK = [
   { top: '#2c3a78', hor: '#efb490', sun: '#ffd2a4', si: 3.5, gnd: '#54502f', env: .75, cov: .42, g: '#5f8232', rock: '#7c6c60', path: '#b39672', fog: 340 },
 ].map(l => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, typeof v === 'string' ? col(v) : v])));
 const M = {
-  ground: mat('GROUND'), rockO: mat('ROCK', { moss: .25, mossC: '#8f7a42' }), rockG: mat('ROCK', { moss: 1 }), rockD: mat('ROCK'), strata: mat('ROCK', { moss: .8, mossC: '#6f7a38' }), bark: mat('BARK'), plant: mat('CLOTH', { roughness: .7 }), egg: mat('EGG'),
-  leaves: mat('CARD', { map: TEX.leaves, alphaTest: .42, side: THREE.DoubleSide, sway: .012 }), frond: mat('CARD', { map: TEX.frond, alphaTest: .4, side: THREE.DoubleSide, sway: .012 }), fern: mat('CARD', { map: TEX.fern, alphaTest: .4, side: THREE.DoubleSide, sway: .04 }),
+  ground: mat('GROUND'), rockO: mat('ROCK', { moss: .25, mossC: '#8f7a42' }), rockG: mat('ROCK', { moss: 1 }), rockD: mat('ROCK'), strata: mat('ROCK', { moss: .8, mossC: '#6f7a38' }), bark: mat('BARK'), plant: mat('CLOTH', { roughness: .7 }), fruit: mat('CLOTH', { roughness: .6, sway: .012 }), egg: mat('EGG'),
+  leaves: mat('CARD', { map: TEX.leaves, alphaTest: .42, side: THREE.DoubleSide, sway: .012 }), frond: mat('CARD', { map: TEX.frond, alphaTest: .4, side: THREE.DoubleSide, sway: .012 }), blade: mat('CARD', { map: TEX.blade, alphaTest: .4, side: THREE.DoubleSide, sway: .012 }), fern: mat('CARD', { map: TEX.fern, alphaTest: .4, side: THREE.DoubleSide, sway: .04 }),
   grass: mat('CARD', { map: TEX.grass, alphaTest: .4, side: THREE.DoubleSide, sway: .09 }), flowers: mat('CARD', { map: TEX.flowers, alphaTest: .4, side: THREE.DoubleSide, sway: .06 }),
   crystal: new THREE.MeshStandardMaterial(), coral: mat('HORN', { roughness: .55, emissive: '#ffffff', emissiveIntensity: .0 }), kelp: mat('CARD', { map: TEX.kelp, alphaTest: .35, side: THREE.DoubleSide, sway: .035 }), fan: mat('CARD', { map: TEX.fan, alphaTest: .35, side: THREE.DoubleSide, sway: .03 }),
 };
@@ -27,7 +27,16 @@ const trunk = (h, r, lean, c) => tube([[0, -.4, 0, r * 1.7], [lean * .1, h * .12
 const PROP = {
   tree: () => [[mergeGeometries([trunk(6.2, .42, .5, '#6b5138'), tube([[.25, 3.6, 0, .2], [1.8, 5.8, .5, .1]], '#6b5138'), tube([[.2, 4, 0, .18], [-1.6, 6.2, -.4, .09]], '#6b5138')]), M.bark], [canopy([[.4, 7.8, 0, 2.3, 46], [2.1, 6.7, .6, 1.7, 30], [-1.7, 7.0, -.5, 1.8, 32], [.3, 6.6, 1.9, 1.5, 24], [.2, 6.5, -1.9, 1.5, 24]]), M.leaves]],
   tall: () => [[mergeGeometries([trunk(11, .5, -.6, '#5d4a36'), tube([[-.4, 7.5, 0, .2], [1.6, 9.8, .4, .1]], '#5d4a36')]), M.bark], [canopy([[-.5, 13, 0, 2.6, 52], [1.6, 11.2, .4, 1.9, 34], [-2.4, 11.4, -.4, 1.9, 34], [-.4, 10.4, 1.8, 1.6, 24]]), M.leaves]],
-  palm: () => { const L = [], t = [1.1, 7.4]; for (let i = 0; i < 17; i++) { const a = i * 2.399, u = i / 17; L.push({ p: [t[0], t[1], 0], r: [a, -lerp(.35, 1.45, u) + .2, rnd(-.25, .25)], w: 1.35, h: rnd(3.6, 4.7), seg: LQ ? 3 : 7, droop: lerp(.42, .62, u), fold: .1, up: .5, shade: .55, c: lerp(1.08, .66, u) }); } return [[tube([[0, -.4, 0, .46], [.05, .6, 0, .3], [.3, 3.6, 0, .23], [1.1, 7.3, 0, .2], [1.1, 7.6, 0, .28]], '#7d6a4d'), M.bark], [cards(L), M.frond]]; },
+  // 마디진 줄기 끝에 넓은 잎이 별처럼 퍼지고 가운데 주황 열매가 달린 야자
+  palm: () => { const L = [], P = [], F = [], one = (x0, x, h, k, z) => { P.push(tint(surface(chain([[x0, -.4, 0, .44 * k], [x0 + (x - x0) * .12, h * .14, z * .1, .29 * k], [x0 + (x - x0) * .5, h * .55, z * .5, .24 * k], [x, h, z, .2 * k]], 0, .15), LQ ? .2 : .085, () => new THREE.Color(1, 1, 1)), '#8a7466', (a, y) => .72 + .42 * Math.pow(Math.abs(Math.sin(y * 5.2)), .5)));
+    for (let i = 0, n = LQ ? 8 : 13; i < n; i++) { const u = i / n; L.push({ p: [x, h, z], r: [i * 2.399 + x, -lerp(.5, 1.75, u), rnd(-.2, .2)], w: rnd(1.15, 1.4) * k * (LQ ? 1.25 : 1), h: rnd(2.7, 3.4) * k, seg: LQ ? 2 : 6, droop: lerp(.3, .5, u), fold: .13, up: .5, shade: .6, c: lerp(1.12, .72, u) }); }
+    for (let i = 0; i < (LQ ? 1 : 9); i++) { const g = new THREE.SphereGeometry(LQ ? .36 * k : .17 * k, LQ ? 6 : 9, LQ ? 5 : 7), a = i * 2.4, r = LQ ? 0 : .24 * Math.sqrt(i / 9) * k; g.translate(x + Math.cos(a) * r, h + .2 * k - r * .4, z + Math.sin(a) * r); F.push(tint(g, i % 2 ? '#d9761e' : '#e8982c')); } };
+    one(0, 1.3, 7.8, 1, .1); one(.3, -1.5, 5.6, .8, .5); return [[mergeGeometries(P), M.bark], [cards(L), M.blade], [mergeGeometries(F), M.fruit]]; },
+  // 파인애플 같은 비늘 줄기의 소철
+  cycad: () => { const L = [], T = new THREE.CylinderGeometry(.42, .52, 2.3, LQ ? 12 : 48, LQ ? 5 : 40, true), p = T.attributes.position, sc = (x, y, z) => { const u = Math.atan2(z, x) / 6.2832 * 9, v = y * 2.1; return Math.pow(Math.abs(Math.sin((u + v) * 3.1416) * Math.sin((u - v) * 3.1416)), .55); }; if (!LQ) for (let i = 0; i < p.count; i++) { const k = .92 + .24 * sc(p.getX(i), p.getY(i), p.getZ(i)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } T.computeVertexNormals(); tint(T, '#a98a3c', (x, y, z) => LQ ? .75 : .3 + .8 * sc(x, y, z)); T.translate(0, 1, 0);
+    const F = new THREE.SphereGeometry(.5, LQ ? 7 : 20, LQ ? 5 : 14); F.scale(1, .75, 1); tint(F, '#d99a34', (x, y, z) => .6 + .55 * noise(x * 9 + 4, z * 9 + y * 9)); F.translate(0, 2.2, 0);
+    for (let i = 0, n = LQ ? 10 : 20; i < n; i++) { const u = i / n; L.push({ p: [0, 2.25, 0], r: [i * 2.399, -lerp(.25, 1.5, u), rnd(-.2, .2)], w: LQ ? 1.4 : 1.1, h: rnd(2.7, 3.4), seg: LQ ? 3 : 6, droop: lerp(.35, .55, u), fold: .1, up: .5, shade: .55, c: lerp(1.1, .7, u) }); }
+    return [[mergeGeometries([T, F]), M.plant], [cards(L), M.frond]]; },
   fern: () => { const L = []; for (let i = 0; i < (LQ ? 7 : 13); i++) L.push({ p: [0, .02, 0], r: [i * 2.399, lerp(-.25, -1.0, i / (LQ ? 7 : 13)), 0], w: LQ ? .9 : .62, h: rnd(1.3, 1.9), seg: LQ ? 2 : 4, droop: .55, fold: .1, up: .6, shade: .4, c: rnd(.8, 1.15) }); return [[cards(L), M.fern]]; },
   grass: () => { const L = []; for (let i = 0; i < 6; i++) L.push({ p: [rnd(-.8, .8), -.06, rnd(-.8, .8)], r: [i * 1.05 + rnd(-.4, .4), rnd(-.85, -.25), 0], w: rnd(1.1, 1.6), h: rnd(.6, 1.05), n: [0, 1, 0], shade: .78, c: 1 }); return [[cards(L), M.grass]]; },
   flowers: () => { const L = []; for (let i = 0; i < 3; i++) L.push({ p: [rnd(-.4, .4), -.05, rnd(-.4, .4)], r: [i * 1.05 + rnd(-.2, .2), rnd(-.12, .12), 0], w: 1.5, h: rnd(.95, 1.25), n: [0, 1, 0], shade: .6, c: 1 }); return [[cards(L), M.flowers]]; },
@@ -50,7 +59,7 @@ Object.assign(PROP, { rockO: stone(1, .8, '#b8713f', M.rockO), rockD: stone(4, .
 const PC = {}, NOLOD = ['shell', 'fan', 'grass', 'flowers', 'reed', 'lily', 'crystal', 'pillar'];
 const prop = k => { if (PC[k]) return PC[k]; const hi = PROP[k](); if (!NOLOD.includes(k)) { LQ = 1; PROP[k]().forEach(([g], i) => { hi[i][0].userData.low = g; }); LQ = 0; } return PC[k] = hi; };
 const G = {}; const geo = (k, f) => G[k] || (G[k] = f());
-const USED = ['tree', 'tall', 'palm', 'fern', 'grass', 'flowers', 'bush', 'cactus', 'dead', 'rockO', 'rockG', 'rockD', 'pillar', 'coralA', 'coralB', 'coralC', 'fan', 'kelp', 'shell'];
+const USED = ['tree', 'tall', 'palm', 'cycad', 'fern', 'grass', 'flowers', 'bush', 'cactus', 'dead', 'rockO', 'rockG', 'rockD', 'pillar', 'coralA', 'coralB', 'coralC', 'fan', 'kelp', 'shell'];
 export const warm = USED.map(k => () => prop(k));
 
 
@@ -137,9 +146,11 @@ const wood = (x, z) => ss(.4, .56, fbm(x * .006 + 11, z * .006)), open = (b, x, 
 export const canopyAt = (x, z) => { const y = ground(x, z); return y < 4 ? 0 : 17 * ss(.12, .6, wood(x, z) * open(biome(x, z), x, z)); };
 export function bakePlants() {
   const put = (key, n, f) => { for (let i = 0; i < n; i++) { const r = Math.sqrt(rs()) * 1240, a = rs(0, 6.2832), x = Math.cos(a) * r, z = Math.sin(a) * r, y = ground(x, z); if (y < 2.2) continue; const k = f(x, z, y, biome(x, z), slope(x, z)); if (k) plant(key, x, y - .15 * k, z, k); } };
-  put('tree', 26000, (x, z, y, b, s) => y > 4 && s < .55 && rs() < (.1 + wood(x, z) * .9) * open(b, x, z) && rs(1.0, 2.1));
+  put('tree', 26000, (x, z, y, b, s) => y > 4 && s < .55 && rs() < (.07 + wood(x, z) * .62) * open(b, x, z) && rs(1.0, 2.1));
   put('tall', 15000, (x, z, y, b, s) => y > 6 && s < .5 && rs() < wood(x, z) * open(b, x, z) && rs(1.0, 1.9));
   put('palm', 26000, (x, z, y, b, s) => y < 11 && s < .5 && rs() < (1 - b.can * .75) * (1 - b.vol) * ss(26, 60, b.dr) * roomy(x, z) * (.12 + ss(7, 3, y) * .4) && rs(1.0, 1.9));
+  put('palm', 14000, (x, z, y, b, s) => y >= 9 && y < 95 && s < .5 && rs() < (.22 + wood(x, z) * .75) * open(b, x, z) && rs(1.5, 2.7));
+  put('cycad', 9000, (x, z, y, b, s) => y > 3 && s < .5 && rs() < (.2 + wood(x, z) * .4 + ss(9, 4, y) * .25) * open(b, x, z) && rs(1.2, 2.5));
   put('bush', 9000, (x, z, y, b, s) => y > 4 && s < .6 && rs() < (.3 + wood(x, z) * .4) * open(b, x, z) && rs(.9, 2.2));
   put('rockG', 5000, (x, z, y, b, s) => rs() < (.16 + ss(.3, .8, s) * .5 + b.lag * .4) * (1 - b.can) * (1 - b.vol) && Math.pow(rs(), 2) * 4 + .6);
   put('rockO', 9000, (x, z, y, b, s) => b.can > .5 && s < .8 && rs() < .45 && Math.pow(rs(), 2) * 4 + .5);
@@ -157,7 +168,7 @@ const puffTree = (y, r, sy, c) => { const g = new THREE.IcosahedronGeometry(1, 2
 export function makePools() {
   const pool = (key, parts, a, b, cap, cast) => { const ms = parts.map(([g, m]) => { const q = new THREE.InstancedMesh(g, m, cap); q.count = 0; q.frustumCulled = false; q.castShadow = cast; q.receiveShadow = true; q.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); q.renderOrder = 1 + a / 1000; land3.add(q); return q; }); pools.push({ key, ms, a, b, cap }); };
   const low = k => prop(k).map(([g, m]) => [g.userData.low || g, m]);
-  for (const [k, n1, n2] of [['tree', 85, 260], ['tall', 90, 280], ['palm', 80, 420], ['bush', 60, 240], ['rockG', 60, 420], ['rockO', 60, 360], ['rockD', 60, 420], ['cactus', 90, 300], ['dead', 100, 380], ['coralA', 45, 230], ['coralB', 45, 230], ['coralC', 45, 230], ['kelp', 60, 230]]) { pool(k, prop(k), 0, n1, 700, true); pool(k, low(k), n1, n2, 3600, true); }
+  for (const [k, n1, n2] of [['tree', 85, 260], ['tall', 90, 280], ['palm', 80, 420], ['cycad', 60, 300], ['bush', 60, 240], ['rockG', 60, 420], ['rockO', 60, 360], ['rockD', 60, 420], ['cactus', 90, 300], ['dead', 100, 380], ['coralA', 45, 230], ['coralB', 45, 230], ['coralC', 45, 230], ['kelp', 60, 230]]) { pool(k, prop(k), 0, n1, 700, true); pool(k, low(k), n1, n2, 3600, true); }
   for (const k of ['fan', 'shell']) pool(k, prop(k), 0, 170, 1200, false);
   pool('pillar', prop('pillar'), 0, 1500, 500, true);
   pool('tree', [[puffTree(6.6, 3.3, 2.7, '#64883a'), M.plant]], 260, 1500, 9000, false); pool('tall', [[puffTree(11.2, 3.0, 3.0, '#5a7d34'), M.plant]], 280, 1500, 7000, false);
